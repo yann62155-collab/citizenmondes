@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "citizenmondes"
+version = "1.0.0"
+displayName = "Citizen Mondes"
+authors = "Citizen"
+description = '''
+Gestion multi-mondes facon Multiverse-Core pour le serveur Citizen : creer, charger, decharger, importer, supprimer des mondes et s'y teleporter. Mod serveur (les joueurs PC et console n'ont rien a installer).
+'''
+# Mod uniquement serveur : les clients peuvent l'avoir ou non
+displayTest = "IGNORE_ALL_VERSION"
+
+[[dependencies.citizenmondes]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.215]"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.citizenmondes]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
