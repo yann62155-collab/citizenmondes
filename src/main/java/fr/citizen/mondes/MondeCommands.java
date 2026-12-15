@@ -106,7 +106,9 @@ public final class MondeCommands {
                         .then(Commands.argument("monde", StringArgumentType.word()).suggests(MONDES_CITIZEN)
                                 .then(Commands.argument("acces", StringArgumentType.word())
                                         .suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("tous", "admin"), b))
-                                        .executes(MondeCommands::acces))));
+                                        .executes(MondeCommands::acces))))
+                .then(SchemCommands.lien())
+                .then(SchemCommands.schem());
         var node = d.register(root);
         d.register(Commands.literal("mv").redirect(node).executes(MondeCommands::aide));
     }
@@ -162,6 +164,13 @@ public final class MondeCommands {
                 {"/mondes regle <monde> <pvp|monstres|animaux|respawn|portails> <true|false>", "regles"},
                 {"/mondes mode <monde> <survival|creative|adventure|spectator|aucun>", "mode de jeu force"},
                 {"/mondes acces <monde> <tous|admin>", "qui peut entrer"},
+                {"/mondes lien map <nom> <type> <lien du .zip>", "nouveau monde depuis une map en ligne"},
+                {"/mondes lien schem <nom> <lien>", "telecharger un schematic (.schem, .litematic, .nbt)"},
+                {"/mondes lien monde <nom> <lien>", "nouveau monde vide avec le schematic pose au centre"},
+                {"/mondes schem liste | info <nom>", "schematics telecharges"},
+                {"/mondes schem coller <nom> [0|90|180|270] [avecair|sansair]", "coller a ta position"},
+                {"/mondes schem annuler", "annuler ton dernier collage"},
+                {"/mondes schem supprimer <nom>", "supprimer un schematic"},
         };
         for (String[] l : lignes) m.append(ligne(l[0], l[1]));
         if (admin) {

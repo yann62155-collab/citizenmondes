@@ -28,6 +28,26 @@ Il peut quand même être présent chez les joueurs sans gêner.
 | `/mondes mode <monde> <survival\|creative\|adventure\|spectator\|aucun>` | admin | Mode de jeu forcé à l'entrée (hors admins) |
 | `/mondes acces <monde> <tous\|admin>` | admin | Qui peut entrer (par défaut : admins) |
 
+### Import par lien (admin)
+
+| Commande | Effet |
+|---|---|
+| `/mondes lien map <nom> <type> <lien>` | Télécharge un `.zip` de map Java, le dézippe et crée le monde `<nom>`. Le `type` sert à générer le terrain autour de la map (`vide` pour n'avoir que la map). |
+| `/mondes lien schem <nom> <lien>` | Télécharge un schematic et le range dans la bibliothèque du serveur |
+| `/mondes lien monde <nom> <lien>` | Crée un monde vide et y pose le schematic au centre (spawn placé dessus) |
+| `/mondes schem liste` / `info <nom>` | Bibliothèque des schematics |
+| `/mondes schem coller <nom> [0\|90\|180\|270] [avecair\|sansair]` | Colle à ta position (coin bas, vers +X / +Z), sans lag : la pose est étalée sur plusieurs ticks |
+| `/mondes schem annuler` | Annule ton dernier collage |
+| `/mondes schem supprimer <nom>` | Supprime un schematic |
+
+**Formats** : `.schem` (WorldEdit / FAWE), `.litematic` (Litematica), `.nbt` (bloc structure). Un `.zip` qui contient l'un de ces fichiers marche aussi.
+L'ancien format `.schematic` (avant 1.13) et les maps Bedrock (`.mcworld`) ne sont pas acceptés.
+
+**Liens acceptés** : Google Drive (fichier partagé « tous ceux qui ont le lien »), Dropbox, Discord (pièce jointe), GitHub, ou tout lien direct vers le fichier. MediaFire n'est pas accepté (pas de lien direct).
+Limites : 2 Go pour une map, 256 Mo pour un schematic.
+
+Tu peux aussi déposer des fichiers à la main (FTP) dans `world/citizenmondes/schematics/` : ils apparaissent dans `/mondes schem liste`.
+
 \* les admins (op niveau 2) peuvent aller partout, y compris `overworld`, `nether`, `end`.
 
 Le monde `vide` crée une plateforme de pierre au spawn (pratique pour construire une map ou un lobby).

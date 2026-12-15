@@ -40,10 +40,12 @@ final class MondeEvents {
 
     private static void onStopped(ServerStoppedEvent e) {
         MondeManager.onServerStopped();
+        Chantiers.vider();
     }
 
     private static void onTick(ServerTickEvent.Post e) {
         MondeManager.runPending();
+        Chantiers.tick();
     }
 
     private static boolean admin(Player p) {
