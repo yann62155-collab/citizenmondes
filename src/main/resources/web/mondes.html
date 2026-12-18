@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartothèque — Citizen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --nuit:#0e0c0a; --encre:#171411; --pierre:#1f1b17; --bord:#3a3128;
+    --or:#c9a45c; --or-pale:#e6cf9a; --or-sombre:#8a6d35;
+    --sang:#8e2a22; --sang-vif:#b8392d;
+    --texte:#e9e0cf; --gris:#9b907f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--nuit);color:var(--texte);font-family:"EB Garamond",Georgia,serif;font-size:17px}
+  body{background:
+      radial-gradient(1200px 600px at 50% -200px, rgba(201,164,92,.10), transparent 70%),
+      repeating-linear-gradient(45deg, rgba(255,255,255,.012) 0 2px, transparent 2px 6px),
+      var(--nuit);min-height:100vh}
+  h1,h2,h3{font-family:Cinzel,Georgia,serif;letter-spacing:.06em;font-weight:700;margin:0}
+  .cache{display:none!important}
+
+  #connexion{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .sceau{width:100%;max-width:380px;background:linear-gradient(180deg,var(--pierre),var(--encre));
+    border:1px solid var(--bord);outline:1px solid rgba(201,164,92,.25);outline-offset:-7px;
+    padding:38px 34px 30px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .sceau .embleme{width:64px;height:64px;margin:0 auto 14px;border:1px solid var(--or-sombre);transform:rotate(45deg);
+    display:flex;align-items:center;justify-content:center}
+  .sceau .embleme span{transform:rotate(-45deg);font-family:Cinzel;color:var(--or);font-size:26px}
+  .sceau h1{color:var(--or);font-size:22px}
+  .sceau p{color:var(--gris);margin:6px 0 22px;font-style:italic}
+
+  input,select{width:100%;background:#0b0a08;border:1px solid var(--bord);color:var(--texte);
+    padding:10px 12px;font-family:inherit;font-size:16px;outline:none}
+  input:focus,select:focus{border-color:var(--or-sombre)}
+  button{font-family:Cinzel,Georgia,serif;letter-spacing:.08em;font-size:13px;font-weight:700;cursor:pointer;
+    background:linear-gradient(180deg,#d4b06a,#a8863f);color:#1a1206;border:1px solid #e2c482;padding:10px 16px;text-transform:uppercase}
+  button:hover{filter:brightness(1.08)}
+  button:disabled{opacity:.5;cursor:default}
+  button.sobre{background:transparent;color:var(--or-pale);border:1px solid var(--bord)}
+  button.sobre:hover{border-color:var(--or-sombre)}
+  button.rouge{background:transparent;color:#e08a7f;border:1px solid #5a2620}
+  button.rouge:hover{border-color:var(--sang-vif)}
+  .erreur{color:#e58b80;min-height:22px;margin-top:10px;font-size:15px}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 28px;
+    border-bottom:1px solid var(--bord);background:rgba(14,12,10,.85);position:sticky;top:0;z-index:5;backdrop-filter:blur(4px)}
+  header h1{font-size:20px;color:var(--or)}
+  header small{display:block;font-family:"EB Garamond";color:var(--gris);font-style:italic;letter-spacing:0;font-weight:400;font-size:15px}
+
+  main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;max-width:1280px;margin:0 auto;padding:26px 28px 60px}
+  @media (max-width:980px){main{grid-template-columns:1fr}}
+
+  .panneau{background:linear-gradient(180deg,var(--pierre),var(--encre));border:1px solid var(--bord);padding:20px 22px;margin-bottom:22px}
+  .panneau h2{font-size:15px;color:var(--or);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+  .panneau h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--or-sombre),transparent)}
+
+  .choix{display:flex;margin-bottom:14px;border:1px solid var(--bord);width:max-content}
+  .choix label{padding:8px 18px;cursor:pointer;font-family:Cinzel;font-size:13px;letter-spacing:.06em;color:var(--gris)}
+  .choix input{display:none}
+  .choix label.actif{background:var(--or);color:#1a1206}
+  #zone{border:1px dashed var(--or-sombre);padding:30px 18px;text-align:center;cursor:pointer;color:var(--gris);transition:.15s;background:rgba(0,0,0,.25)}
+  #zone.survol{border-color:var(--or);color:var(--or-pale);background:rgba(201,164,92,.06)}
+  #zone strong{color:var(--or-pale);font-weight:600}
+  .ligne{display:flex;gap:12px;margin-top:14px;align-items:end;flex-wrap:wrap}
+  .ligne > div{flex:1;min-width:200px}
+  .etiquette{font-size:14px;color:var(--gris);margin-bottom:5px;display:block}
+  .barre{height:6px;background:#0b0a08;border:1px solid var(--bord);margin-top:14px;overflow:hidden}
+  .barre i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--or-sombre),var(--or))}
+  .aide{font-size:14.5px;color:var(--gris);margin-top:10px;font-style:italic}
+
+  .fiche{border:1px solid var(--bord);background:rgba(0,0,0,.22);padding:16px 18px;margin-bottom:14px}
+  .fiche .tete{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .fiche h3{font-size:16px;color:var(--or-pale);letter-spacing:.04em}
+  .badge{font-family:Cinzel;font-size:11px;letter-spacing:.1em;padding:3px 8px;border:1px solid}
+  .badge.map{color:#9cc3e6;border-color:#2c4a63}
+  .badge.schem{color:#cfa9e8;border-color:#4b2f63}
+  .meta{color:var(--gris);font-size:14.5px;margin-left:auto}
+  .copie{display:flex;margin-top:8px}
+  .copie input{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--or-pale)}
+  .copie button{white-space:nowrap}
+  .sous{font-size:12px;color:var(--gris);margin-top:14px;font-family:Cinzel;letter-spacing:.1em}
+  .install{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center;padding-top:14px;border-top:1px solid var(--bord)}
+  .install input{max-width:200px}
+  .install select{max-width:150px}
+  .vide{color:var(--gris);font-style:italic}
+
+  .liste{list-style:none;padding:0;margin:0}
+  .liste li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(58,49,40,.6);font-size:16px}
+  .liste li span:last-child{color:var(--gris);font-size:14px;text-align:right}
+  #journal{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#cfc4b0;max-height:320px;overflow:auto;white-space:pre-wrap;line-height:1.5}
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--encre);border:1px solid var(--or-sombre);
+    color:var(--or-pale);padding:10px 18px;font-size:15px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
+  #toast.vu{opacity:1}
+</style>
+</head>
+<body>
+
+<section id="connexion">
+  <form class="sceau" id="formConnexion">
+    <div class="embleme"><span>C</span></div>
+    <h1>Cartothèque</h1>
+    <p>Réservé au staff de Citizen</p>
+    <input type="password" id="mdp" placeholder="Mot de passe" autocomplete="current-password" autofocus>
+    <div style="height:14px"></div>
+    <button type="submit" style="width:100%">Entrer</button>
+    <div class="erreur" id="erreurConnexion"></div>
+  </form>
+</section>
+
+<div id="app" class="cache">
+  <header>
+    <h1>Cartothèque du Royaume<small>Maps et constructions à installer sur le serveur</small></h1>
+    <button class="sobre" id="deconnexion">Quitter</button>
+  </header>
+
+  <main>
+    <div>
+      <section class="panneau">
+        <h2>Déposer un fichier</h2>
+        <div class="choix">
+          <label class="actif"><input type="radio" name="type" value="map" checked>Map (.zip)</label>
+          <label><input type="radio" name="type" value="schem">Construction</label>
+        </div>
+        <div id="zone">
+          <div><strong>Glisse ton fichier ici</strong> ou clique pour le choisir</div>
+          <div id="nomFichier" style="margin-top:6px"></div>
+        </div>
+        <input type="file" id="fichier" class="cache">
+        <div class="ligne">
+          <div>
+            <span class="etiquette">Nom (minuscules, chiffres, _ ou -)</span>
+            <input id="nom" maxlength="40" placeholder="capitale">
+          </div>
+          <button id="envoyer" disabled>Envoyer</button>
+        </div>
+        <div class="barre cache" id="barre"><i></i></div>
+        <div class="aide" id="aideType"></div>
+        <div class="erreur" id="erreurEnvoi"></div>
+      </section>
+
+      <section class="panneau">
+        <h2>Fichiers déposés</h2>
+        <div id="fichiers"><p class="vide">Aucun fichier pour l'instant.</p></div>
+      </section>
+    </div>
+
+    <aside>
+      <section class="panneau">
+        <h2>Mondes</h2>
+        <ul class="liste" id="mondes"></ul>
+      </section>
+      <section class="panneau">
+        <h2>Constructions en jeu</h2>
+        <ul class="liste" id="schems"></ul>
+      </section>
+      <section class="panneau">
+        <h2>Journal</h2>
+        <div id="journal">—</div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let types = ["normal","nether","end","plat","vide"];
+let dernierFichiers = "";
+
+function toast(t){ const e=$("#toast"); e.textContent=t; e.classList.add("vu"); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove("vu"),2200); }
+
+function copier(texte){
+  const ok = () => toast("Copié !");
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(texte).then(ok); return; }
+  const ta=document.createElement("textarea"); ta.value=texte; ta.style.position="fixed"; ta.style.opacity="0";
+  document.body.appendChild(ta); ta.select(); try{document.execCommand("copy"); ok();}catch(e){} ta.remove();
+}
+
+function echap(s){ return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function taille(o){ if(o>=1<<30) return (o/(1<<30)).toFixed(1)+" Go"; if(o>=1<<20) return (o/(1<<20)).toFixed(1)+" Mo"; return Math.max(1,Math.round(o/1024))+" Ko"; }
+
+async function api(chemin, options={}){
+  const r = await fetch(chemin, Object.assign({credentials:"same-origin"}, options));
+  let j = {}; try{ j = await r.json(); }catch(e){}
+  if (r.status===401){ montrerConnexion(); throw new Error(j.erreur||"Session expirée"); }
+  if (!r.ok) throw new Error(j.erreur || ("Erreur "+r.status));
+  return j;
+}
+
+function montrerConnexion(){ $("#app").classList.add("cache"); $("#connexion").classList.remove("cache"); }
+function montrerApp(){ $("#connexion").classList.add("cache"); $("#app").classList.remove("cache"); rafraichir(); }
+
+$("#formConnexion").addEventListener("submit", async e => {
+  e.preventDefault(); $("#erreurConnexion").textContent="";
+  try{ await api("/api/connexion",{method:"POST",body:JSON.stringify({mdp:$("#mdp").value})}); $("#mdp").value=""; montrerApp(); }
+  catch(err){ $("#erreurConnexion").textContent=err.message; }
+});
+$("#deconnexion").addEventListener("click", async()=>{ try{await api("/api/deconnexion",{method:"POST"});}catch(e){} montrerConnexion(); });
+
+/* Depot */
+const zone=$("#zone"), champ=$("#fichier");
+let choisi=null;
+function typeChoisi(){ return document.querySelector('input[name=type]:checked').value; }
+function majType(){
+  document.querySelectorAll(".choix label").forEach(l=>l.classList.toggle("actif", l.querySelector("input").checked));
+  $("#aideType").innerHTML = typeChoisi()==="map"
+    ? "Map : le dossier du monde compressé en .zip (avec le dossier <em>region</em> dedans). 4 Go maximum."
+    : "Construction : .schem (WorldEdit), .litematic (Litematica) ou .nbt (bloc structure), ou un .zip qui en contient un.";
+}
+document.querySelectorAll('input[name=type]').forEach(r=>r.addEventListener("change",majType));
+majType();
+function slug(n){ return n.replace(/\.[^.]+$/,"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9_-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40); }
+function choisir(f){
+  if(!f) return; choisi=f;
+  $("#nomFichier").textContent = f.name+" — "+taille(f.size);
+  if(!$("#nom").value) $("#nom").value = slug(f.name);
+  if(/\.(schem|schematic|litematic|nbt)$/i.test(f.name)){ document.querySelector('input[value=schem]').checked=true; majType(); }
+  $("#envoyer").disabled=false;
+}
+zone.addEventListener("click",()=>champ.click());
+champ.addEventListener("change",()=>choisir(champ.files[0]));
+["dragenter","dragover"].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();zone.classList.add("survol");}));
+["dragleave","drop"].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();zone.classList.remove("survol");}));
+zone.addEventListener("drop",e=>choisir(e.dataTransfer.files[0]));
+
+$("#envoyer").addEventListener("click",()=>{
+  const nom=$("#nom").value.trim().toLowerCase();
+  $("#erreurEnvoi").textContent="";
+  if(!choisi) return;
+  if(!/^[a-z0-9_-]{1,40}$/.test(nom)){ $("#erreurEnvoi").textContent="Nom invalide : minuscules, chiffres, _ ou -"; return; }
+  const xhr=new XMLHttpRequest();
+  xhr.open("PUT","/api/envoi?type="+typeChoisi()+"&nom="+encodeURIComponent(nom));
+  const barre=$("#barre"); barre.classList.remove("cache"); barre.firstElementChild.style.width="0";
+  $("#envoyer").disabled=true;
+  xhr.upload.onprogress=e=>{ if(e.lengthComputable) barre.firstElementChild.style.width=(100*e.loaded/e.total)+"%"; };
+  xhr.onload=()=>{
+    let j={}; try{j=JSON.parse(xhr.responseText);}catch(e){}
+    $("#envoyer").disabled=false;
+    if(xhr.status===200){ toast("Fichier envoyé"); choisi=null; champ.value=""; $("#nom").value=""; $("#nomFichier").textContent=""; $("#envoyer").disabled=true; barre.classList.add("cache"); dernierFichiers=""; rafraichir(); }
+    else if(xhr.status===401){ montrerConnexion(); }
+    else { $("#erreurEnvoi").textContent=j.erreur||("Erreur "+xhr.status); barre.classList.add("cache"); }
+  };
+  xhr.onerror=()=>{ $("#envoyer").disabled=false; $("#erreurEnvoi").textContent="Connexion interrompue."; barre.classList.add("cache"); };
+  xhr.send(choisi);
+});
+
+/* Affichage */
+function ligneCopie(valeur){
+  return `<div class="copie"><input readonly value="${echap(valeur)}"><button class="sobre" data-copie="${echap(valeur)}">Copier</button></div>`;
+}
+function rendreFichiers(liste){
+  const cle=JSON.stringify(liste);
+  if(cle===dernierFichiers) return;
+  if(document.activeElement && document.activeElement.closest && document.activeElement.closest("#fichiers .install")) return;
+  dernierFichiers=cle;
+  const z=$("#fichiers");
+  if(!liste.length){ z.innerHTML='<p class="vide">Aucun fichier pour l\'instant.</p>'; return; }
+  z.innerHTML = liste.map(f=>{
+    const date=new Date(f.date).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"});
+    const install = f.type==="map"
+      ? `<span class="etiquette" style="margin:0">Créer le monde</span>
+         <input placeholder="nom du monde" value="${echap(f.nom)}" data-champ="nom">
+         <select data-champ="generation">${types.map(t=>`<option ${t==="vide"?"selected":""}>${t}</option>`).join("")}</select>
+         <button data-installer="${f.jeton}">Installer sur le serveur</button>`
+      : `<span class="etiquette" style="margin:0">Ajouter en jeu sous le nom</span>
+         <input value="${echap(f.nom)}" data-champ="nom">
+         <button data-installer="${f.jeton}">Installer sur le serveur</button>`;
+    return `<div class="fiche">
+      <div class="tete"><h3>${echap(f.nom)}</h3><span class="badge ${f.type}">${f.type==="map"?"MAP":"CONSTRUCTION"}</span>
+        <span class="meta">${taille(f.taille)}${f.dimensions?" · "+echap(f.dimensions):""} · ${date}</span></div>
+      <div class="sous">LIEN DIRECT</div>${ligneCopie(f.lien)}
+      <div class="sous">COMMANDE EN JEU</div>${f.commandes.map(ligneCopie).join("")}
+      <div class="install">${install}<span style="flex:1"></span><button class="rouge" data-supprimer="${f.jeton}" data-nom="${echap(f.nom)}">Supprimer</button></div>
+    </div>`;
+  }).join("");
+}
+
+$("#fichiers").addEventListener("click", async e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.dataset.copie!==undefined){ copier(b.dataset.copie); return; }
+  if(b.dataset.supprimer){
+    if(!confirm("Supprimer le fichier « "+b.dataset.nom+" » du panel ? Les mondes déjà installés ne bougent pas.")) return;
+    try{ await api("/api/supprimer?jeton="+b.dataset.supprimer,{method:"POST"}); dernierFichiers=""; rafraichir(); toast("Supprimé"); }catch(err){ toast(err.message); }
+    return;
+  }
+  if(b.dataset.installer){
+    const bloc=b.closest(".install");
+    const p=new URLSearchParams({jeton:b.dataset.installer});
+    bloc.querySelectorAll("[data-champ]").forEach(c=>p.set(c.dataset.champ,c.value.trim().toLowerCase()));
+    b.disabled=true;
+    try{ await api("/api/installer?"+p.toString(),{method:"POST"}); toast("Installation lancée, suis le journal"); rafraichir(); }
+    catch(err){ toast(err.message); }
+    finally{ setTimeout(()=>b.disabled=false,1500); }
+  }
+});
+
+async function rafraichir(){
+  let j; try{ j=await api("/api/etat"); }catch(e){ return; }
+  if(j.types) types=j.types.split(",");
+  rendreFichiers(j.fichiers||[]);
+  $("#mondes").innerHTML = (j.mondes||[]).length
+    ? j.mondes.map(m=>`<li><span>${echap(m.nom)}</span><span>${echap(m.type)} · ${echap(m.etat)}${m.acces==="tous"?" · ouvert":""}</span></li>`).join("")
+    : '<li><span class="vide">Aucun monde créé</span></li>';
+  $("#schems").innerHTML = (j.schematics||[]).length
+    ? j.schematics.map(n=>`<li><span>${echap(n)}</span><span>/mondes schem coller ${echap(n)}</span></li>`).join("")
+    : '<li><span class="vide">Aucune</span></li>';
+  $("#journal").textContent = (j.journal||[]).join("\n") || "—";
+}
+
+setInterval(()=>{ if(!$("#app").classList.contains("cache")) rafraichir(); }, 4000);
+fetch("/api/etat",{credentials:"same-origin"}).then(r=>{ if(r.ok) montrerApp(); });
+</script>
+</body>
+</html>

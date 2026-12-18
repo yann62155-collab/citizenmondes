@@ -25,6 +25,7 @@ final class MondeEvents {
     static void register(IEventBus bus) {
         bus.addListener(MondeEvents::onStarted);
         bus.addListener(MondeEvents::onStopped);
+        bus.addListener(MondeEvents::onStopping);
         bus.addListener(MondeEvents::onTick);
         bus.addListener(MondeEvents::onDamage);
         bus.addListener(MondeEvents::onJoinLevel);
@@ -36,6 +37,11 @@ final class MondeEvents {
 
     private static void onStarted(ServerStartedEvent e) {
         MondeManager.onServerStarted(e.getServer());
+        PanelWeb.demarrer(e.getServer());
+    }
+
+    private static void onStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent e) {
+        PanelWeb.arreter();
     }
 
     private static void onStopped(ServerStoppedEvent e) {

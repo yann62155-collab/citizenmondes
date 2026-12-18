@@ -30,7 +30,7 @@ import java.util.stream.Stream;
 
 /** /mondes lien ... et /mondes schem ... : import de maps et de schematics par lien. */
 final class SchemCommands {
-    private static final Pattern NOM = Pattern.compile("[a-z0-9_\\-]{1,40}");
+    static final Pattern NOM = Pattern.compile("[a-z0-9_\\-]{1,40}");
     private static final List<String> EXT = List.of(".schem", ".schematic", ".litematic", ".nbt");
 
     private SchemCommands() {}
@@ -87,13 +87,13 @@ final class SchemCommands {
         return c -> server.execute(() -> s.sendSuccess(() -> c, true));
     }
 
-    private static void async(String nom, Runnable r) {
+    static void async(String nom, Runnable r) {
         Thread t = new Thread(r, "CitizenMondes-" + nom);
         t.setDaemon(true);
         t.start();
     }
 
-    private static String erreur(Throwable e) {
+    static String erreur(Throwable e) {
         String m = e.getMessage();
         return m == null || m.isBlank() ? e.getClass().getSimpleName() : m;
     }
@@ -149,41 +149,25 @@ final class SchemCommands {
         String type = StringArgumentType.getString(c, "type").toLowerCase(Locale.ROOT);
         String url = StringArgumentType.getString(c, "url");
         MinecraftServer server = s.getServer();
-        if (!MondeManager.nomValide(nom) || !Generators.isType(type)) {
-            s.sendFailure(Msg.err("Nom ou type invalide (types : " + String.join(", ", Generators.TYPES) + ")."));
-            return 0;
-        }
-        if (MondeManager.store().get(nom) != null || Files.exists(MondeManager.dossier(server, nom))) {
-            s.sendFailure(Msg.err("Le monde " + nom + " existe deja."));
+        String pb = verifierNouveauMonde(server, nom, type);
+        if (pb != null) {
+            s.sendFailure(Msg.err(pb));
             return 0;
         }
         Consumer<Component> msg = vers(s);
         s.sendSuccess(() -> Msg.info("Telechargement de la map en cours..."), true);
         async("map", () -> {
-            Path fichier = null, dezip = null;
+            Path local = PanelWeb.fichierLocal(url);
+            Path fichier = null;
             try {
-                fichier = Liens.telecharger(url, Liens.MAX_MAP, temp(server));
-                if (!Liens.estZip(fichier)) throw new Exception("le fichier n'est pas un .zip de map");
-                msg.accept(Msg.info("Telechargement termine (" + (Files.size(fichier) >> 20) + " Mo), decompression..."));
-                dezip = Liens.dezipper(fichier, temp(server));
-                Path monde = Liens.trouverMonde(dezip);
-                if (monde == null) throw new Exception("aucun dossier 'region' dans le zip (map Bedrock ou zip incomplet ?)");
-                Path aNettoyer = dezip, zip = fichier;
-                MondeManager.importer(server, nom, type, monde, erreur -> {
-                    async("nettoyage", () -> {
-                        Liens.supprimer(aNettoyer);
-                        Liens.supprimer(zip);
-                    });
-                    if (erreur == null) {
-                        s.sendSuccess(() -> Msg.ok("Map importee dans le monde " + nom + " ! ")
-                                .append(Msg.bouton("[Y aller]", "/mondes aller " + nom, "Se teleporter", ChatFormatting.AQUA)), true);
-                        s.sendSuccess(() -> Msg.info("Pense a placer le spawn avec /mondes setspawn une fois sur place."), false);
-                    } else {
-                        s.sendFailure(Msg.err("Import echoue : " + erreur));
-                    }
-                });
+                if (local != null) {
+                    importerZip(server, nom, type, local, false, msg);
+                } else {
+                    fichier = Liens.telecharger(url, Liens.MAX_MAP, temp(server));
+                    msg.accept(Msg.info("Telechargement termine (" + (Files.size(fichier) >> 20) + " Mo), decompression..."));
+                    importerZip(server, nom, type, fichier, true, msg);
+                }
             } catch (Throwable e) {
-                Liens.supprimer(dezip);
                 Liens.supprimer(fichier);
                 CitizenMondes.LOG.error("[Citizen Mondes] import de map par lien echoue", e);
                 msg.accept(Msg.err("Import echoue : " + erreur(e)));
@@ -192,13 +176,67 @@ final class SchemCommands {
         return 1;
     }
 
+    /** null si le nom et le type conviennent pour un nouveau monde, sinon le probleme. */
+    static String verifierNouveauMonde(MinecraftServer server, String nom, String type) {
+        if (MondeManager.store() == null) return "Le serveur n'a pas fini de demarrer.";
+        if (!MondeManager.nomValide(nom)) return "Nom invalide : lettres minuscules, chiffres, _ ou - (32 max).";
+        if (!Generators.isType(type)) return "Type inconnu (types : " + String.join(", ", Generators.TYPES) + ").";
+        if (MondeManager.store().get(nom) != null || Files.exists(MondeManager.dossier(server, nom))) {
+            return "Le monde " + nom + " existe deja.";
+        }
+        return null;
+    }
+
+    /** Dezippe une map et la transforme en monde. Bloquant (thread a part). */
+    static void importerZip(MinecraftServer server, String nom, String type, Path zip, boolean supprimerZip,
+                            Consumer<Component> msg) throws Exception {
+        Path dezip = null;
+        Path monde;
+        try {
+            if (!Liens.estZip(zip)) throw new Exception("le fichier n'est pas un .zip de map");
+            dezip = Liens.dezipper(zip, temp(server));
+            monde = Liens.trouverMonde(dezip);
+            if (monde == null) throw new Exception("aucun dossier 'region' dans le zip (map Bedrock ou zip incomplet ?)");
+        } catch (Exception e) {
+            Liens.supprimer(dezip);
+            if (supprimerZip) Liens.supprimer(zip);
+            throw e;
+        }
+        Path aNettoyer = dezip;
+        MondeManager.importer(server, nom, type, monde, erreur -> {
+            async("nettoyage", () -> {
+                Liens.supprimer(aNettoyer);
+                if (supprimerZip) Liens.supprimer(zip);
+            });
+            if (erreur == null) {
+                msg.accept(Msg.ok("Map importee dans le monde " + nom + " ! ")
+                        .append(Msg.bouton("[Y aller]", "/mondes aller " + nom, "Se teleporter", ChatFormatting.AQUA)));
+                msg.accept(Msg.info("Pense a placer le spawn avec /mondes setspawn une fois sur place."));
+            } else {
+                msg.accept(Msg.err("Import echoue : " + erreur));
+            }
+        });
+    }
+
     // ------------------------------------------------------------------ /mondes lien schem
 
     /** Telecharge, verifie et range un schematic dans la bibliotheque. Bloquant. */
-    private static Schematique telechargerSchem(MinecraftServer server, String nom, String url, Consumer<Component> msg) throws Exception {
-        Path fichier = null, dezip = null;
+    static Schematique telechargerSchem(MinecraftServer server, String nom, String url, Consumer<Component> msg) throws Exception {
+        Path local = PanelWeb.fichierLocal(url);
+        if (local != null) return rangerSchem(server, nom, local, msg);
+        Path fichier = null;
         try {
             fichier = Liens.telecharger(url, Liens.MAX_SCHEM, temp(server));
+            return rangerSchem(server, nom, fichier, msg);
+        } finally {
+            Liens.supprimer(fichier);
+        }
+    }
+
+    /** Verifie un fichier local (schematic ou zip qui en contient un) et le copie dans la bibliotheque. */
+    static Schematique rangerSchem(MinecraftServer server, String nom, Path fichier, Consumer<Component> msg) throws Exception {
+        Path dezip = null;
+        try {
             Path source = fichier;
             if (Liens.estZip(fichier)) {
                 dezip = Liens.dezipper(fichier, temp(server));
@@ -210,12 +248,11 @@ final class SchemCommands {
             Path ancien = fichier(server, nom);
             if (ancien != null) Files.deleteIfExists(ancien);
             Files.copy(source, bibliotheque(server).resolve(nom + sc.extension()));
-            msg.accept(Msg.ok("Schematic " + nom + " telecharge : " + sc.largeur + "x" + sc.hauteur + "x" + sc.longueur
+            msg.accept(Msg.ok("Schematic " + nom + " pret : " + sc.largeur + "x" + sc.hauteur + "x" + sc.longueur
                     + " (" + sc.format + ")" + (sc.inconnus > 0 ? ", " + sc.inconnus + " bloc(s) inconnu(s) remplace(s) par de l'air" : "")));
             return sc;
         } finally {
             Liens.supprimer(dezip);
-            Liens.supprimer(fichier);
         }
     }
 

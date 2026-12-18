@@ -46,6 +46,18 @@ L'ancien format `.schematic` (avant 1.13) et les maps Bedrock (`.mcworld`) ne so
 **Liens acceptés** : Google Drive (fichier partagé « tous ceux qui ont le lien »), Dropbox, Discord (pièce jointe), GitHub, ou tout lien direct vers le fichier. MediaFire n'est pas accepté (pas de lien direct).
 Limites : 2 Go pour une map, 256 Mo pour un schematic.
 
+### Panel web des maps (port 30111)
+
+Page réservée au staff, protégée par mot de passe : `http://mc312.boxtoplay.com:30111`
+(`/mondes panel` en jeu donne l'adresse et le mot de passe, `/mondes panel motdepasse <mdp>` le change).
+
+- Glisser une map (.zip) ou une construction (.schem / .litematic / .nbt) et l'envoyer.
+- Chaque fichier reçoit un **lien direct** et les **commandes prêtes à copier** (`/mondes lien map ...`, `/mondes lien schem ...`).
+- Bouton **Installer sur le serveur** : crée le monde ou ajoute la construction sans passer par le jeu.
+- Journal des installations, liste des mondes et des constructions disponibles.
+
+Réglages dans `world/citizenmondes/panel.json` (port, adresse, mot de passe, `actif`). Fichiers stockés dans `world/citizenmondes/fichiers/`.
+
 Tu peux aussi déposer des fichiers à la main (FTP) dans `world/citizenmondes/schematics/` : ils apparaissent dans `/mondes schem liste`.
 
 \* les admins (op niveau 2) peuvent aller partout, y compris `overworld`, `nether`, `end`.

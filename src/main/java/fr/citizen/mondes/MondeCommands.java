@@ -108,7 +108,8 @@ public final class MondeCommands {
                                         .suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("tous", "admin"), b))
                                         .executes(MondeCommands::acces))))
                 .then(SchemCommands.lien())
-                .then(SchemCommands.schem());
+                .then(SchemCommands.schem())
+                .then(PanelWeb.commande());
         var node = d.register(root);
         d.register(Commands.literal("mv").redirect(node).executes(MondeCommands::aide));
     }
@@ -171,6 +172,8 @@ public final class MondeCommands {
                 {"/mondes schem coller <nom> [0|90|180|270] [avecair|sansair]", "coller a ta position"},
                 {"/mondes schem annuler", "annuler ton dernier collage"},
                 {"/mondes schem supprimer <nom>", "supprimer un schematic"},
+                {"/mondes panel", "adresse et mot de passe du panel web des maps"},
+                {"/mondes panel motdepasse <mdp>", "changer le mot de passe du panel"},
         };
         for (String[] l : lignes) m.append(ligne(l[0], l[1]));
         if (admin) {
