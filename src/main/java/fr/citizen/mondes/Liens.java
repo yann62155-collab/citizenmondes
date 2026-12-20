@@ -124,13 +124,13 @@ public final class Liens {
     /** Dezippe en se protegeant des chemins malveillants (../). */
     public static Path dezipper(Path zip, Path dossierTemp) throws IOException {
         Files.createDirectories(dossierTemp);
-        Path dest = Files.createTempDirectory(dossierTemp, "zip-");
+        Path dest = Files.createTempDirectory(dossierTemp, "zip-").toAbsolutePath().normalize();
         long total = 0;
         byte[] buf = new byte[1 << 16];
         try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(zip))) {
             ZipEntry e;
             while ((e = zin.getNextEntry()) != null) {
-                Path out = dest.resolve(e.getName().replace('\\', '/')).normalize();
+                Path out = dest.resolve(e.getName().replace('\\', '/').replaceFirst("^/+", "")).normalize();
                 if (!out.startsWith(dest)) throw new IOException("zip invalide (chemin " + e.getName() + ")");
                 if (e.isDirectory()) {
                     Files.createDirectories(out);
