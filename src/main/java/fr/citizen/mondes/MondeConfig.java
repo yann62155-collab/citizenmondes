@@ -26,6 +26,8 @@ public class MondeConfig {
     public String modeDeJeu = null;
     /** "admin" = seuls les admins (op 2) peuvent entrer, "tous" = tout le monde. */
     public String acces = "admin";
+    /** Decor pose sur les nouveaux chunks : null ou "sculk". */
+    public String decor = null;
 
     public long creeLe = System.currentTimeMillis();
 

@@ -118,6 +118,11 @@ public final class MondeCommands {
                 .then(SchemCommands.lien())
                 .then(SchemCommands.schem())
                 .then(Portails.commande())
+                .then(Commands.literal("decor").requires(src -> src.hasPermission(2))
+                        .then(Commands.argument("monde", StringArgumentType.word()).suggests(MONDES_CITIZEN)
+                                .then(Commands.argument("decor", StringArgumentType.word())
+                                        .suggests((c, b) -> SharedSuggestionProvider.suggest(Decors.DECORS, b))
+                                        .executes(MondeCommands::decor))))
                 .then(Commands.literal("biome").requires(src -> src.hasPermission(2))
                         .then(Commands.argument("nom", StringArgumentType.word())
                                 .then(Commands.argument("biome", net.minecraft.commands.arguments.ResourceLocationArgument.id())
@@ -196,6 +201,7 @@ public final class MondeCommands {
                 {"/mondes schem annuler", "annuler ton dernier collage"},
                 {"/mondes schem supprimer <nom>", "supprimer un schematic"},
                 {"/mondes biome <nom> <biome> [graine]", "monde d'un seul biome (champignon, desert, jungle...)"},
+                {"/mondes decor <monde> <aucun|sculk>", "recouvrir le monde de blocs du warden"},
                 {"/mondes portail", "creer des portails vers un monde (baguette, creer, arrivee...)"},
                 {"/mondes panel", "adresse et mot de passe du panel web des maps"},
                 {"/mondes panel motdepasse <mdp>", "changer le mot de passe du panel"},
@@ -275,6 +281,7 @@ public final class MondeCommands {
         m.append(ligne("Respawn ici", oui(cfg.respawnIci)));
         m.append(ligne("Portails", oui(cfg.portails)));
         m.append(ligne("Mode force", cfg.modeDeJeu == null ? "aucun" : cfg.modeDeJeu));
+        m.append(ligne("Decor", cfg.decor == null ? "aucun" : cfg.decor));
         if (s.hasPermission(2)) {
             m.append(ligne("Graine", String.valueOf(cfg.graine)));
             if (cfg.spawnDefini) m.append(ligne("Spawn", (int) cfg.spawnX + " " + (int) cfg.spawnY + " " + (int) cfg.spawnZ));
@@ -569,6 +576,28 @@ public final class MondeCommands {
         }
         MondeManager.store().save();
         ok(s, Msg.ok(cfg.nom + " : mode de jeu force = " + m + " (les admins ne sont pas concernes)."));
+        return 1;
+    }
+
+    private static int decor(CommandContext<CommandSourceStack> c) {
+        CommandSourceStack s = c.getSource();
+        if (!pret(s)) return 0;
+        MondeConfig cfg = cfgOuErreur(s, StringArgumentType.getString(c, "monde"));
+        if (cfg == null) return 0;
+        String d = StringArgumentType.getString(c, "decor").toLowerCase();
+        if (!Decors.DECORS.contains(d)) {
+            s.sendFailure(Msg.err("Decors : " + String.join(", ", Decors.DECORS)));
+            return 0;
+        }
+        cfg.decor = "aucun".equals(d) ? null : d;
+        MondeManager.store().save();
+        if (cfg.decor == null) {
+            ok(s, Msg.ok(cfg.nom + " : plus de decor sur les nouveaux chunks (ce qui est deja pose reste)."));
+            return 1;
+        }
+        ServerLevel l = MondeManager.resolve(s.getServer(), cfg.nom);
+        int n = l != null ? Decors.decorerAutour(l, cfg) : 0;
+        ok(s, Msg.ok(cfg.nom + " : decor " + d + " active. " + n + " chunk(s) deja charges decores, les nouveaux le seront en les explorant."));
         return 1;
     }
 

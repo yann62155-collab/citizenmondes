@@ -33,6 +33,17 @@ Il peut quand même être présent chez les joueurs sans gêner.
 `/mondes biome <nom> <biome> [graine]` crée un monde entièrement dans un biome : `champignon`, `desert`, `jungle`, `neige`, `glace`, `foret`, `foret_sombre`, `bouleaux`, `taiga`, `savane`, `plaines`, `fleurs`, `cerisiers`, `marais`, `mangrove`, `ocean`, `badlands`, `montagnes`, `grottes_luxuriantes`, `foret_cramoisie`, `foret_biscornue`, `basaltes`, `ames`… ou n'importe quel id (`minecraft:mushroom_fields`, biomes de mods compris).
 Les biomes du Nether donnent un monde type Nether, ceux de l'End un monde type End.
 
+### Décor sculk (blocs du warden)
+
+`/mondes decor <monde> sculk` recouvre la surface du monde de blocs du warden : sculk, veines de sculk, capteurs, quelques hurleurs (qui n'appellent pas le warden) et catalyseurs. Les champignons géants et les arbres ne sont pas touchés.
+Le décor s'applique aux chunks déjà chargés autour des joueurs et du spawn, puis à chaque nouveau chunk exploré. `/mondes decor <monde> aucun` l'arrête.
+
+Exemple champignon + warden :
+```
+/mondes biome champiwarden champignon
+/mondes decor champiwarden sculk
+```
+
 ### Portails (admin)
 
 | Commande | Effet |
