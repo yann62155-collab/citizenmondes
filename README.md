@@ -28,6 +28,24 @@ Il peut quand même être présent chez les joueurs sans gêner.
 | `/mondes mode <monde> <survival\|creative\|adventure\|spectator\|aucun>` | admin | Mode de jeu forcé à l'entrée (hors admins) |
 | `/mondes acces <monde> <tous\|admin>` | admin | Qui peut entrer (par défaut : admins) |
 
+### Mondes d'un seul biome (admin)
+
+`/mondes biome <nom> <biome> [graine]` crée un monde entièrement dans un biome : `champignon`, `desert`, `jungle`, `neige`, `glace`, `foret`, `foret_sombre`, `bouleaux`, `taiga`, `savane`, `plaines`, `fleurs`, `cerisiers`, `marais`, `mangrove`, `ocean`, `badlands`, `montagnes`, `grottes_luxuriantes`, `foret_cramoisie`, `foret_biscornue`, `basaltes`, `ames`… ou n'importe quel id (`minecraft:mushroom_fields`, biomes de mods compris).
+Les biomes du Nether donnent un monde type Nether, ceux de l'End un monde type End.
+
+### Portails (admin)
+
+| Commande | Effet |
+|---|---|
+| `/mondes portail baguette` | Donne la baguette : clic gauche = coin 1, clic droit = coin 2 |
+| `/mondes portail pos1` / `pos2 [x y z]` | Choisir les coins sans baguette (ta position ou des coordonnées) |
+| `/mondes portail creer <nom> <monde> [nether\|end\|invisible]` | Remplit la zone de blocs de portail (violet, noir, ou rien) qui envoient vers le monde |
+| `/mondes portail arrivee <nom> [spawn]` | L'arrivée se fait à ta position actuelle (dans le monde cible), ou au spawn |
+| `/mondes portail cible <nom> <monde>` | Change le monde d'arrivée |
+| `/mondes portail liste` / `tp <nom>` / `supprimer <nom>` | Gestion |
+
+Construis ton cadre (pierre, obsidienne, ce que tu veux), sélectionne l'intérieur et crée le portail. Les blocs de portail cassés se reposent tout seuls. Les portails ne mènent jamais au Nether / à l'End vanilla par erreur, et respectent l'accès des mondes (`/mondes acces`).
+
 ### Import par lien (admin)
 
 | Commande | Effet |

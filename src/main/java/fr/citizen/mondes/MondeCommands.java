@@ -109,6 +109,21 @@ public final class MondeCommands {
                                         .executes(MondeCommands::acces))))
                 .then(SchemCommands.lien())
                 .then(SchemCommands.schem())
+                .then(Portails.commande())
+                .then(Commands.literal("biome").requires(src -> src.hasPermission(2))
+                        .then(Commands.argument("nom", StringArgumentType.word())
+                                .then(Commands.argument("biome", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                        .suggests((c, b) -> {
+                                            List<String> l = new ArrayList<>(Generators.ALIAS_BIOMES.keySet());
+                                            for (var k : c.getSource().getServer().registryAccess()
+                                                    .registryOrThrow(net.minecraft.core.registries.Registries.BIOME).keySet()) {
+                                                l.add(k.toString());
+                                            }
+                                            return SharedSuggestionProvider.suggest(l, b);
+                                        })
+                                        .executes(c -> creerBiome(c, null))
+                                        .then(Commands.argument("graine", StringArgumentType.greedyString())
+                                                .executes(c -> creerBiome(c, StringArgumentType.getString(c, "graine")))))))
                 .then(PanelWeb.commande());
         var node = d.register(root);
         d.register(Commands.literal("mv").redirect(node).executes(MondeCommands::aide));
@@ -172,6 +187,8 @@ public final class MondeCommands {
                 {"/mondes schem coller <nom> [0|90|180|270] [avecair|sansair]", "coller a ta position"},
                 {"/mondes schem annuler", "annuler ton dernier collage"},
                 {"/mondes schem supprimer <nom>", "supprimer un schematic"},
+                {"/mondes biome <nom> <biome> [graine]", "monde d'un seul biome (champignon, desert, jungle...)"},
+                {"/mondes portail", "creer des portails vers un monde (baguette, creer, arrivee...)"},
                 {"/mondes panel", "adresse et mot de passe du panel web des maps"},
                 {"/mondes panel motdepasse <mdp>", "changer le mot de passe du panel"},
         };
@@ -212,7 +229,7 @@ public final class MondeCommands {
             else m.append(Component.literal("[Ferme] ").withStyle(ChatFormatting.DARK_GRAY));
             m.append(Msg.bouton(cfg.nom, "/mondes info " + cfg.nom, "Voir les details", ChatFormatting.GOLD));
             String etat = l == null ? "ferme" : l.players().size() + " joueur(s)";
-            m.append(Component.literal(" (" + cfg.type + ", " + etat + (cfg.estPublic() ? ", ouvert a tous" : ", admin") + ")")
+            m.append(Component.literal(" (" + Generators.libelle(cfg.type) + ", " + etat + (cfg.estPublic() ? ", ouvert a tous" : ", admin") + ")")
                     .withStyle(ChatFormatting.GRAY));
         }
         if (MondeManager.store().all().isEmpty() && admin) {
@@ -241,7 +258,7 @@ public final class MondeCommands {
             return 0;
         }
         MutableComponent m = Component.literal("------ " + cfg.nom + " ------").withStyle(ChatFormatting.GOLD);
-        m.append(ligne("Type", cfg.type));
+        m.append(ligne("Type", Generators.libelle(cfg.type)));
         m.append(ligne("Etat", l == null ? "ferme" : "ouvert, " + l.players().size() + " joueur(s)"));
         m.append(ligne("Acces", cfg.estPublic() ? "tous" : "admins"));
         m.append(ligne("PvP", oui(cfg.pvp)));
@@ -295,11 +312,27 @@ public final class MondeCommands {
 
     // ------------------------------------------------------------------ admin
 
+    private static int creerBiome(CommandContext<CommandSourceStack> c, String g) {
+        CommandSourceStack s = c.getSource();
+        if (!pret(s)) return 0;
+        String saisie = net.minecraft.commands.arguments.ResourceLocationArgument.getId(c, "biome").toString();
+        String biome = Generators.biome(s.getServer(), saisie);
+        if (biome == null) {
+            s.sendFailure(Msg.err("Biome inconnu : " + saisie.replace("minecraft:", "")
+                    + ". Exemples : champignon, desert, jungle, neige, cerisiers, minecraft:mushroom_fields"));
+            return 0;
+        }
+        return creerType(s, StringArgumentType.getString(c, "nom").toLowerCase(), "biome:" + biome, g);
+    }
+
     private static int creer(CommandContext<CommandSourceStack> c, String g) {
         CommandSourceStack s = c.getSource();
         if (!pret(s)) return 0;
-        String nom = StringArgumentType.getString(c, "nom").toLowerCase();
-        String type = StringArgumentType.getString(c, "type").toLowerCase();
+        return creerType(s, StringArgumentType.getString(c, "nom").toLowerCase(),
+                StringArgumentType.getString(c, "type").toLowerCase(), g);
+    }
+
+    private static int creerType(CommandSourceStack s, String nom, String type, String g) {
         if (!MondeManager.nomValide(nom)) {
             s.sendFailure(Msg.err("Nom invalide : lettres minuscules, chiffres, _ ou - (32 max)."));
             return 0;
@@ -313,7 +346,7 @@ public final class MondeCommands {
             return 0;
         }
         try {
-            s.sendSuccess(() -> Msg.info("Creation du monde " + nom + " (" + type + ")..."), false);
+            s.sendSuccess(() -> Msg.info("Creation du monde " + nom + " (" + Generators.libelle(type) + ")..."), false);
             MondeConfig cfg = MondeManager.create(s.getServer(), nom, type, graine(g));
             MutableComponent m = Msg.ok("Monde " + nom + " cree ! ")
                     .append(Msg.bouton("[Y aller]", "/mondes aller " + nom, "Se teleporter", ChatFormatting.AQUA));
@@ -441,6 +474,7 @@ public final class MondeCommands {
             try {
                 if (l != null) MondeManager.unload(server, l);
                 MondeManager.store().remove(cfg.nom);
+                Portails.mondeSupprime(cfg.nom);
                 MondeManager.deleteFolder(MondeManager.dossier(server, cfg.nom));
                 ok(s, Msg.ok("Monde " + cfg.nom + " supprime."));
             } catch (Exception e) {

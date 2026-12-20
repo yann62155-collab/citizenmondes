@@ -27,6 +27,9 @@ final class MondeEvents {
         bus.addListener(MondeEvents::onStopped);
         bus.addListener(MondeEvents::onStopping);
         bus.addListener(MondeEvents::onTick);
+        bus.addListener(Portails::onEntityTick);
+        bus.addListener(Portails::onLeftClick);
+        bus.addListener(Portails::onRightClick);
         bus.addListener(MondeEvents::onDamage);
         bus.addListener(MondeEvents::onJoinLevel);
         bus.addListener(MondeEvents::onTravel);
@@ -37,6 +40,7 @@ final class MondeEvents {
 
     private static void onStarted(ServerStartedEvent e) {
         MondeManager.onServerStarted(e.getServer());
+        Portails.charger(e.getServer());
         PanelWeb.demarrer(e.getServer());
     }
 
@@ -46,12 +50,14 @@ final class MondeEvents {
 
     private static void onStopped(ServerStoppedEvent e) {
         MondeManager.onServerStopped();
+        Portails.vider();
         Chantiers.vider();
     }
 
     private static void onTick(ServerTickEvent.Post e) {
         MondeManager.runPending();
         Chantiers.tick();
+        Portails.tick(e.getServer());
     }
 
     private static boolean admin(Player p) {
