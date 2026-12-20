@@ -39,8 +39,16 @@ public final class MondeCommands {
 
     private static final SuggestionProvider<CommandSourceStack> MONDES_CITIZEN = (ctx, b) ->
             SharedSuggestionProvider.suggest(noms(false), b);
-    private static final SuggestionProvider<CommandSourceStack> TOUS_MONDES = (ctx, b) ->
-            SharedSuggestionProvider.suggest(noms(true), b);
+    private static final SuggestionProvider<CommandSourceStack> TOUS_MONDES = (ctx, b) -> {
+        List<String> l = noms(true);
+        if (ctx.getSource().hasPermission(2)) {
+            for (ServerLevel lv : ctx.getSource().getServer().getAllLevels()) {
+                String n = lv.dimension().location().getPath().toLowerCase(java.util.Locale.ROOT);
+                if (!l.contains(n) && !n.equals("the_nether") && !n.equals("the_end")) l.add(n);
+            }
+        }
+        return SharedSuggestionProvider.suggest(l, b);
+    };
     private static final SuggestionProvider<CommandSourceStack> TYPES = (ctx, b) ->
             SharedSuggestionProvider.suggest(Generators.TYPES, b);
 

@@ -70,7 +70,16 @@ public final class MondeManager {
             case "overworld", "monde" -> { return server.overworld(); }
             case "nether", "the_nether" -> { return server.getLevel(Level.NETHER); }
             case "end", "the_end" -> { return server.getLevel(Level.END); }
-            default -> { return server.getLevel(key(nom)); }
+            default -> {
+                ServerLevel l = server.getLevel(key(nom));
+                if (l != null) return l;
+                // dimensions d'autres mods : par leur nom (sans majuscules) ou leur id complet
+                for (ServerLevel lv : server.getAllLevels()) {
+                    ResourceLocation loc = lv.dimension().location();
+                    if (loc.getPath().equalsIgnoreCase(nom) || loc.toString().equalsIgnoreCase(nom)) return lv;
+                }
+                return null;
+            }
         }
     }
 

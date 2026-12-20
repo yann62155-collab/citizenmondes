@@ -289,6 +289,10 @@ public final class Portails {
     private static final SuggestionProvider<CommandSourceStack> MONDES = (c, b) -> {
         List<String> l = new ArrayList<>(List.of("overworld", "nether", "end"));
         if (MondeManager.store() != null) for (MondeConfig m : MondeManager.store().all()) l.add(m.nom);
+        for (ServerLevel lv : c.getSource().getServer().getAllLevels()) {
+            String n = lv.dimension().location().getPath().toLowerCase(Locale.ROOT);
+            if (!l.contains(n) && !n.equals("the_nether") && !n.equals("the_end")) l.add(n);
+        }
         return SharedSuggestionProvider.suggest(l, b);
     };
 
