@@ -123,6 +123,7 @@ public final class Liens {
 
     /** Dezippe en se protegeant des chemins malveillants (../). */
     public static Path dezipper(Path zip, Path dossierTemp) throws IOException {
+        Files.createDirectories(dossierTemp);
         Path dest = Files.createTempDirectory(dossierTemp, "zip-");
         long total = 0;
         byte[] buf = new byte[1 << 16];

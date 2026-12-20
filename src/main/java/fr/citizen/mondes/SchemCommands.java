@@ -95,6 +95,9 @@ final class SchemCommands {
 
     static String erreur(Throwable e) {
         String m = e.getMessage();
+        if (e instanceof java.nio.file.NoSuchFileException) return "fichier ou dossier introuvable sur le serveur (" + m + ")";
+        if (e instanceof java.nio.file.AccessDeniedException) return "acces refuse au dossier (" + m + ")";
+        if (e instanceof java.nio.file.FileSystemException) return "erreur de fichier (" + m + ")";
         return m == null || m.isBlank() ? e.getClass().getSimpleName() : m;
     }
 
