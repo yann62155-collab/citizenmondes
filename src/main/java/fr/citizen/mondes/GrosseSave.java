@@ -106,8 +106,8 @@ public final class GrosseSave {
                 byte[] tete = new byte[512];
                 int lu = in.readNBytes(tete, 0, tete.length);
                 in.reset();
-                Archives.Type type = Archives.detecter(tete, lu);
-                if (type == Archives.Type.SEPTZ) {
+                Archives.Type format = Archives.detecter(tete, lu);
+                if (format == Archives.Type.SEPTZ) {
                     // le 7z se lit seulement depuis un fichier complet
                     prog.etape = "Telechargement (7z)";
                     Path f = Files.createTempFile(temp, "save-", ".7z");
@@ -119,7 +119,7 @@ public final class GrosseSave {
                         Files.deleteIfExists(f);
                     }
                 } else {
-                    fichiers = Archives.extraireFlux(in, dest, type);
+                    fichiers = Archives.extraireFlux(in, dest, format);
                 }
             }
             if (fichiers == 0) throw new IOException("l'archive est vide");
