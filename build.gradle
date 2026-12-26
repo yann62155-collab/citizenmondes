@@ -1,6 +1,7 @@
 plugins {
     id 'java'
     id 'net.neoforged.moddev' version '2.0.78'
+    id 'com.gradleup.shadow' version '8.3.5'
 }
 
 version = mod_version
@@ -25,21 +26,29 @@ neoForge {
     }
 }
 
-dependencies {
-    // Lecture des archives de maps (.zip Deflate64 de Windows, .7z, .tar.gz), embarquee dans le jar du mod.
-    // Le serveur dedie n'a pas commons-compress (le client l'a deja : mod a ne mettre que sur le serveur).
-    jarJar(implementation("org.apache.commons:commons-compress")) {
-        version {
-            strictly '[1.25.0,1.26)'
-            prefer '1.25.0'
-        }
-    }
-    jarJar(implementation("org.tukaani:xz")) {
-        version {
-            strictly '[1.9,2.0)'
-            prefer '1.9'
-        }
-    }
+configurations {
+    shade
+    implementation.extendsFrom shade
 }
+
+dependencies {
+    // Lecture des archives de maps (.zip Deflate64 de Windows, .7z, .tar.gz, .tar.xz).
+    // Les bibliotheques sont recopiees dans le jar sous un autre nom de paquet : aucune collision
+    // avec le commons-compress de Minecraft ou d'un autre mod (sinon le client plante au lancement).
+    shade("org.apache.commons:commons-compress:1.25.0") { transitive = false }
+    shade("org.tukaani:xz:1.9") { transitive = false }
+}
+
+tasks.named('jar') { archiveClassifier = 'dev' }
+
+tasks.named('shadowJar') {
+    archiveClassifier = ''
+    configurations = [project.configurations.shade]
+    relocate 'org.apache.commons.compress', 'fr.citizen.mondes.lib.compress'
+    relocate 'org.tukaani.xz', 'fr.citizen.mondes.lib.xz'
+    exclude 'META-INF/maven/**', 'META-INF/versions/**', 'module-info.class', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}
+
+tasks.named('assemble') { dependsOn 'shadowJar' }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }

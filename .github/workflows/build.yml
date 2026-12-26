@@ -22,6 +22,17 @@ jobs:
           set -o pipefail
           chmod +x gradlew
           ./gradlew clean build --no-daemon 2>&1 | tee build.log
+          rm -f build/libs/*-dev.jar build/libs/*-all.jar
+      - name: Verifier le jar (aucune bibliotheque en conflit)
+        run: |
+          set -e
+          JAR=$(ls build/libs/citizenmondes-*.jar)
+          unzip -l "$JAR" > liste.txt
+          grep -q "fr/citizen/mondes/lib/compress/archivers/sevenz/SevenZFile.class" liste.txt
+          grep -q "fr/citizen/mondes/lib/xz/XZInputStream.class" liste.txt
+          ! grep -q "org/apache/commons/compress/" liste.txt
+          ! grep -q "META-INF/jarjar/" liste.txt
+          echo "jar ok : $JAR"
       - uses: actions/upload-artifact@v4
         with:
           name: citizenmondes-jar
