@@ -25,4 +25,21 @@ neoForge {
     }
 }
 
+dependencies {
+    // Lecture des archives de maps (.zip Deflate64 de Windows, .7z, .tar.gz), embarquee dans le jar du mod.
+    // Le serveur dedie n'a pas commons-compress (le client l'a deja : mod a ne mettre que sur le serveur).
+    jarJar(implementation("org.apache.commons:commons-compress")) {
+        version {
+            strictly '[1.25.0,1.26)'
+            prefer '1.25.0'
+        }
+    }
+    jarJar(implementation("org.tukaani:xz")) {
+        version {
+            strictly '[1.9,2.0)'
+            prefer '1.9'
+        }
+    }
+}
+
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 21 }

@@ -196,7 +196,7 @@ final class SchemCommands {
         Path dezip = null;
         Path monde;
         try {
-            if (!Liens.estZip(zip)) throw new Exception("le fichier n'est pas un .zip de map");
+            if (!Archives.estArchive(zip)) throw new Exception("le fichier n'est pas une archive de map (.zip, .7z, .tar.gz)");
             dezip = Liens.dezipper(zip, temp(server), Long.MAX_VALUE);
             monde = Liens.trouverMonde(dezip);
             if (monde == null) throw new Exception("aucun dossier 'region' dans le zip (map Bedrock ou zip incomplet ?)");

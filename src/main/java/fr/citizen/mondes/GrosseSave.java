@@ -7,15 +7,9 @@ import java.io.BufferedInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Enumeration;
 import java.util.function.Consumer;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipException;
-import java.util.zip.ZipFile;
-import java.util.zip.ZipInputStream;
 
 /**
  * Installation d'une save (monde Minecraft en .zip) depuis un lien, sans limite de taille.
@@ -106,25 +100,29 @@ public final class GrosseSave {
             suivi.start();
 
             int fichiers;
-            try (InputStream in = flux.in()) {
-                fichiers = extraireFlux(new BufferedInputStream(new Compteur(in, prog), 1 << 20), dest);
-            } catch (ZipException ze) {
-                // Certains zip (entrees "stockees" avec descripteur) ne se lisent pas en flux : on telecharge puis on lit
-                if (ze.getMessage() == null || !ze.getMessage().contains("EXT descriptor")) throw ze;
-                msg.accept(Msg.info("Ce zip doit etre telecharge en entier avant d'etre ouvert, on recommence..."));
-                Liens.supprimer(dest);
-                dest = Files.createTempDirectory(temp, "save-").toAbsolutePath().normalize();
-                prog.octets = 0;
-                prog.etape = "Telechargement";
-                Path zip = Liens.telecharger(lien, Long.MAX_VALUE, temp);
-                try {
-                    prog.etape = "Decompression";
-                    fichiers = extraireFichier(zip, dest);
-                } finally {
-                    Liens.supprimer(zip);
+            try (InputStream brut = flux.in()) {
+                BufferedInputStream in = new BufferedInputStream(new Compteur(brut, prog), 1 << 20);
+                in.mark(1024);
+                byte[] tete = new byte[512];
+                int lu = in.readNBytes(tete, 0, tete.length);
+                in.reset();
+                Archives.Type type = Archives.detecter(tete, lu);
+                if (type == Archives.Type.SEPTZ) {
+                    // le 7z se lit seulement depuis un fichier complet
+                    prog.etape = "Telechargement (7z)";
+                    Path f = Files.createTempFile(temp, "save-", ".7z");
+                    try {
+                        Files.copy(in, f, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        prog.etape = "Decompression du 7z";
+                        fichiers = Archives.extraire(f, dest);
+                    } finally {
+                        Files.deleteIfExists(f);
+                    }
+                } else {
+                    fichiers = Archives.extraireFlux(in, dest, type);
                 }
             }
-            if (fichiers == 0) throw new IOException("le lien ne donne pas un .zip (ou le zip est vide). Les .rar et .7z ne sont pas acceptes.");
+            if (fichiers == 0) throw new IOException("l'archive est vide");
 
             prog.etape = "Recherche du monde dans la save";
             Path monde = Liens.trouverMonde(dest);
@@ -159,52 +157,6 @@ public final class GrosseSave {
         }
     }
 
-    private static Path sortie(Path dest, String nomEntree) throws IOException {
-        Path out = dest.resolve(nomEntree.replace('\\', '/').replaceFirst("^/+", "")).normalize();
-        if (!out.startsWith(dest)) throw new IOException("zip invalide (chemin " + nomEntree + ")");
-        return out;
-    }
 
-    private static int extraireFlux(InputStream in, Path dest) throws IOException {
-        int n = 0;
-        byte[] buf = new byte[1 << 16];
-        try (ZipInputStream zin = new ZipInputStream(in)) {
-            ZipEntry e;
-            while ((e = zin.getNextEntry()) != null) {
-                Path out = sortie(dest, e.getName());
-                if (e.isDirectory()) {
-                    Files.createDirectories(out);
-                    continue;
-                }
-                Files.createDirectories(out.getParent());
-                try (OutputStream os = Files.newOutputStream(out)) {
-                    int r;
-                    while ((r = zin.read(buf)) > 0) os.write(buf, 0, r);
-                }
-                n++;
-            }
-        }
-        return n;
-    }
 
-    private static int extraireFichier(Path zip, Path dest) throws IOException {
-        int n = 0;
-        try (ZipFile zf = new ZipFile(zip.toFile())) {
-            Enumeration<? extends ZipEntry> en = zf.entries();
-            while (en.hasMoreElements()) {
-                ZipEntry e = en.nextElement();
-                Path out = sortie(dest, e.getName());
-                if (e.isDirectory()) {
-                    Files.createDirectories(out);
-                    continue;
-                }
-                Files.createDirectories(out.getParent());
-                try (InputStream is = zf.getInputStream(e)) {
-                    Files.copy(is, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                }
-                n++;
-            }
-        }
-        return n;
-    }
 }

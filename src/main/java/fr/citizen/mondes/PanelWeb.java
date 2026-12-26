@@ -480,14 +480,14 @@ public final class PanelWeb {
                 for (Path f : st.filter(Files::isRegularFile).sorted().toList()) {
                     String n = f.getFileName().toString();
                     String bas = n.toLowerCase(Locale.ROOT);
-                    String type = bas.endsWith(".zip") ? "map"
+                    String type = (bas.endsWith(".zip") || bas.endsWith(".7z") || bas.endsWith(".tar.gz") || bas.endsWith(".tgz") || bas.endsWith(".tar")) ? "map"
                             : (bas.endsWith(".schem") || bas.endsWith(".litematic") || bas.endsWith(".nbt") || bas.endsWith(".schematic")) ? "schem" : null;
                     if (type == null) continue;
                     JsonObject x = new JsonObject();
                     x.addProperty("fichier", n);
                     x.addProperty("type", type);
                     x.addProperty("taille", Files.size(f));
-                    x.addProperty("nom", n.replaceAll("\\.[^.]+$", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_"));
+                    x.addProperty("nom", n.replaceAll("(\\.tar)?\\.[^.]+$", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_"));
                     dep.add(x);
                 }
             }
@@ -536,9 +536,12 @@ public final class PanelWeb {
             f.taille = total;
             f.date = System.currentTimeMillis();
             if (type.equals("map")) {
-                if (!Liens.estZip(tmp)) throw new IOException("une map doit etre envoyee en .zip");
-                f.fichier = nom + ".zip";
-                f.format = "zip";
+                Archives.Type at = Archives.detecter(tmp);
+                if (at == Archives.Type.INCONNU || at == Archives.Type.RAR) {
+                    throw new IOException("une map doit etre envoyee en .zip, .7z ou .tar.gz");
+                }
+                f.fichier = nom + Archives.extension(at);
+                f.format = Archives.extension(at).substring(1);
             } else {
                 Path dezip = null;
                 try {
@@ -699,7 +702,7 @@ public final class PanelWeb {
         String nom = q.getOrDefault("nom", "").toLowerCase(Locale.ROOT).trim();
         Consumer<Component> msg = versJournal();
         String bas = p.getFileName().toString().toLowerCase(Locale.ROOT);
-        if (bas.endsWith(".zip")) {
+        if (!(bas.endsWith(".schem") || bas.endsWith(".litematic") || bas.endsWith(".nbt") || bas.endsWith(".schematic"))) {
             String type = q.getOrDefault("generation", "vide");
             String pb = server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS);
             if (pb != null) {

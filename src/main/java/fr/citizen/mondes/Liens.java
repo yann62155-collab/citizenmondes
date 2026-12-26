@@ -166,27 +166,11 @@ public final class Liens {
     public static Path dezipper(Path zip, Path dossierTemp, long max) throws IOException {
         Files.createDirectories(dossierTemp);
         Path dest = Files.createTempDirectory(dossierTemp, "zip-").toAbsolutePath().normalize();
-        long total = 0;
-        byte[] buf = new byte[1 << 16];
-        try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(zip))) {
-            ZipEntry e;
-            while ((e = zin.getNextEntry()) != null) {
-                Path out = dest.resolve(e.getName().replace('\\', '/').replaceFirst("^/+", "")).normalize();
-                if (!out.startsWith(dest)) throw new IOException("zip invalide (chemin " + e.getName() + ")");
-                if (e.isDirectory()) {
-                    Files.createDirectories(out);
-                    continue;
-                }
-                Files.createDirectories(out.getParent());
-                try (OutputStream os = Files.newOutputStream(out)) {
-                    int n;
-                    while ((n = zin.read(buf)) > 0) {
-                        total += n;
-                        if (total > max) throw new IOException("zip trop gros une fois decompresse");
-                        os.write(buf, 0, n);
-                    }
-                }
-            }
+        try {
+            Archives.extraire(zip, dest);
+        } catch (IOException e) {
+            supprimer(dest);
+            throw e;
         }
         return dest;
     }
