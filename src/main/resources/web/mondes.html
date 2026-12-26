@@ -97,6 +97,8 @@
   .tache .barre{margin-top:8px}
   .tache .err{color:#e58b80;font-size:14.5px;margin-top:6px}
   .tache .ok{color:#9fc48a;font-size:14.5px;margin-top:6px}
+  .case{display:flex;align-items:center;gap:8px;font-size:15.5px;color:var(--texte);cursor:pointer}
+  .case input{width:auto;accent-color:var(--or)}
   #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--encre);border:1px solid var(--or-sombre);
     color:var(--or-pale);padding:10px 18px;font-size:15px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
   #toast.vu{opacity:1}
@@ -166,7 +168,8 @@
           </div>
           <button id="lienGo">Installer</button>
         </div>
-        <div class="aide">Aucune limite de taille : la save est décompressée pendant le téléchargement, le .zip n'est jamais stocké en entier. Il faut seulement assez de place pour la map décompressée.<br>
+        <label class="case" style="margin-top:12px"><input type="checkbox" id="lienCreer" checked> Créer aussi le monde en jeu (sinon la save est seulement dézippée dans le dossier <code>save/</code>)</label>
+        <div class="aide">La save est dézippée en entier dans le dossier <code>save/&lt;nom&gt;</code> à la racine du FTP. Aucune limite de taille : la save est décompressée pendant le téléchargement, le .zip n'est jamais stocké en entier. Il faut seulement assez de place pour la map décompressée.<br>
         Liens FTP acceptés : <code>ftp://identifiant:motdepasse@adresse:21/dossier/save.zip</code> (un <code>@</code> dans le mot de passe s'écrit <code>%40</code>).</div>
         <div class="erreur" id="erreurLien"></div>
         <div id="taches"></div>
@@ -176,6 +179,12 @@
         <h2>Déposés par FTP</h2>
         <div class="aide" style="margin-top:0">Envoie tes .zip ou constructions par FTP (ou le gestionnaire de fichiers BoxToPlay) dans <code id="dossierDepot">world/citizenmondes/depot</code>, puis installe-les ici.</div>
         <div id="depot"><p class="vide">Aucun fichier dans le dossier.</p></div>
+      </section>
+
+      <section class="panneau">
+        <h2>Saves dézippées</h2>
+        <div class="aide" style="margin-top:0">Contenu du dossier <code id="dossierSaves">save/</code> à la racine du FTP. Tu peux aussi y envoyer une save déjà dézippée par FTP, puis créer le monde ici.</div>
+        <div id="saves"><p class="vide">Aucune save.</p></div>
       </section>
 
       <section class="panneau">
@@ -353,7 +362,8 @@ function rendreDepot(l, dossier){
     <div class="install" data-fichier="${echap(f.fichier)}">
       <span class="etiquette" style="margin:0">${f.type==="map"?"Créer le monde":"Ajouter en jeu sous le nom"}</span>
       <input value="${echap(f.nom)}" data-champ="nom">
-      ${f.type==="map"?`<select data-champ="generation">${types.map(t=>`<option ${t==="vide"?"selected":""}>${t}</option>`).join("")}</select>`:""}
+      ${f.type==="map"?`<select data-champ="generation">${types.map(t=>`<option ${t==="vide"?"selected":""}>${t}</option>`).join("")}</select>
+      <label class="case"><input type="checkbox" data-champ="creer" checked> créer le monde</label>`:""}
       <button data-depot="1">Installer sur le serveur</button><span style="flex:1"></span>
       <button class="rouge" data-depot-suppr="1">Supprimer</button>
     </div></div>`).join("");
@@ -367,9 +377,43 @@ $("#depot").addEventListener("click", async e=>{
     return;
   }
   const p=new URLSearchParams({fichier});
-  bloc.querySelectorAll("[data-champ]").forEach(c=>p.set(c.dataset.champ,c.value.trim().toLowerCase()));
+  bloc.querySelectorAll("[data-champ]").forEach(c=>p.set(c.dataset.champ, c.type==="checkbox" ? (c.checked?"1":"0") : c.value.trim().toLowerCase()));
   b.disabled=true;
   try{ await api("/api/depot?"+p.toString(),{method:"POST"}); toast("Installation lancée"); rafraichir(); }
+  catch(err){ toast(err.message); }
+  finally{ setTimeout(()=>b.disabled=false,1500); }
+});
+
+let dernierSaves="";
+function rendreSaves(l, dossier){
+  if(dossier) $("#dossierSaves").textContent=dossier;
+  const cle=JSON.stringify(l);
+  if(cle===dernierSaves) return;
+  if(document.activeElement && document.activeElement.closest && document.activeElement.closest("#saves")) return;
+  dernierSaves=cle;
+  if(!l.length){ $("#saves").innerHTML='<p class="vide">Aucune save.</p>'; return; }
+  $("#saves").innerHTML = l.map(f=>`<div class="fiche">
+    <div class="tete"><h3>save/${echap(f.dossier)}</h3>${f.installe?'<span class="badge map">MONDE CRÉÉ</span>':""}${f.enCours?'<span class="meta">installation en cours…</span>':""}</div>
+    <div class="install" data-dossier="${echap(f.dossier)}">
+      ${f.enCours?"":`<span class="etiquette" style="margin:0">Créer le monde</span>
+      <input value="${echap(f.dossier.toLowerCase().replace(/[^a-z0-9_-]+/g,"_").slice(0,32))}" data-champ="nom">
+      <select data-champ="generation">${types.map(t=>`<option ${t==="vide"?"selected":""}>${t}</option>`).join("")}</select>
+      <button data-save="1">Créer le monde</button><span style="flex:1"></span>
+      <button class="rouge" data-save-suppr="1">Supprimer la save</button>`}
+    </div></div>`).join("");
+}
+$("#saves").addEventListener("click", async e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  const bloc=b.closest(".install"); const dossier=bloc.dataset.dossier;
+  if(b.dataset.saveSuppr){
+    if(!confirm("Supprimer définitivement le dossier save/"+dossier+" ? Les mondes déjà créés ne bougent pas.")) return;
+    try{ await api("/api/save-supprimer?"+new URLSearchParams({dossier}),{method:"POST"}); dernierSaves=""; toast("Suppression lancée"); rafraichir(); }catch(err){ toast(err.message); }
+    return;
+  }
+  const p=new URLSearchParams({dossier});
+  bloc.querySelectorAll("[data-champ]").forEach(c=>p.set(c.dataset.champ,c.value.trim().toLowerCase()));
+  b.disabled=true;
+  try{ await api("/api/save-monde?"+p.toString(),{method:"POST"}); toast("Création lancée, suis le journal"); dernierSaves=""; rafraichir(); }
   catch(err){ toast(err.message); }
   finally{ setTimeout(()=>b.disabled=false,1500); }
 });
@@ -389,7 +433,7 @@ $("#lienGo").addEventListener("click", async()=>{
   const url=$("#lienUrl").value.trim(), nom=$("#lienNom").value.trim().toLowerCase();
   if(!url){ $("#erreurLien").textContent="Colle le lien de la save."; return; }
   if(!/^[a-z0-9_-]{1,32}$/.test(nom)){ $("#erreurLien").textContent="Nom invalide : minuscules, chiffres, _ ou - (32 max)"; return; }
-  const p=new URLSearchParams({url, nom, generation:$("#lienGen").value});
+  const p=new URLSearchParams({url, nom, generation:$("#lienGen").value, creer:$("#lienCreer").checked?"1":"0"});
   $("#lienGo").disabled=true;
   try{ await api("/api/lien?"+p.toString(),{method:"POST"}); toast("Installation lancée"); $("#lienUrl").value=""; $("#lienNom").value=""; rafraichir(); }
   catch(err){ $("#erreurLien").textContent=err.message; }
@@ -402,6 +446,7 @@ async function rafraichir(){
   remplirGen();
   rendreTaches(j.taches);
   rendreDepot(j.depot||[], j.dossierDepot);
+  rendreSaves(j.saves||[], j.dossierSaves);
   rendreFichiers(j.fichiers||[]);
   $("#mondes").innerHTML = (j.mondes||[]).length
     ? j.mondes.map(m=>`<li><span>${echap(m.nom)}</span><span>${echap(m.type)} · ${echap(m.etat)}${m.acces==="tous"?" · ouvert":""}</span></li>`).join("")

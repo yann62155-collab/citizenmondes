@@ -67,14 +67,17 @@ public final class GrosseSave {
      * Telecharge + dezippe + cree le monde. Bloquant : a lancer dans un thread a part.
      * msg recoit les messages a afficher, prog l'avancement.
      */
-    public static void installer(MinecraftServer server, String lien, String nom, String type,
+    public static void installer(MinecraftServer server, String lien, String nom, String type, boolean creerMonde,
                                  Consumer<Component> msg, Progression prog) {
         Path temp = SchemCommands.temp(server);
         Path dest = null;
         Thread suivi = null;
         try {
             Files.createDirectories(temp);
-            dest = Files.createTempDirectory(temp, "save-").toAbsolutePath().normalize();
+            Path cible = SchemCommands.saves(server).resolve(nom);
+            if (Files.exists(cible)) throw new IOException("le dossier save/" + nom + " existe deja");
+            Files.createDirectories(cible);
+            dest = cible.toAbsolutePath().normalize();
             Liens.Flux flux = Liens.ouvrirFlux(lien);
             prog.total = flux.taille();
             long libre = Files.getFileStore(temp).getUsableSpace();
@@ -123,16 +126,20 @@ public final class GrosseSave {
                 }
             }
             if (fichiers == 0) throw new IOException("l'archive est vide");
+            msg.accept(Msg.ok("Save decompressee dans le dossier save/" + nom + " (" + fichiers + " fichiers)."));
+            if (!creerMonde) {
+                prog.etape = "Termine (dezippee dans save/" + nom + ")";
+                prog.fin = System.currentTimeMillis();
+                return;
+            }
 
             prog.etape = "Recherche du monde dans la save";
             Path monde = Liens.trouverMonde(dest);
             if (monde == null) throw new IOException("aucun dossier 'region' dans la save (map Bedrock ou zip incomplet ?)");
 
             prog.etape = "Creation du monde";
-            Path aNettoyer = dest;
-            dest = null; // le nettoyage se fera apres l'import
-            MondeManager.importer(server, nom, type, monde, true, erreur -> {
-                SchemCommands.async("nettoyage", () -> Liens.supprimer(aNettoyer));
+            dest = null; // la save reste dans save/
+            MondeManager.importer(server, nom, type, monde, false, erreur -> {
                 if (erreur == null) {
                     prog.etape = "Termine";
                     msg.accept(Msg.ok("Save installee dans le monde " + nom + " ! En jeu : /mondes aller " + nom));

@@ -75,6 +75,11 @@ L'ancien format `.schematic` (avant 1.13) et les maps Bedrock (`.mcworld`) ne so
 **Liens acceptés** : Google Drive (fichier partagé « tous ceux qui ont le lien »), Dropbox, Discord (pièce jointe), GitHub, ou tout lien direct vers le fichier. MediaFire n'est pas accepté (pas de lien direct).
 Limites : 2 Go pour une map, 256 Mo pour un schematic.
 
+### Dossier `save/`
+
+Toutes les saves installées (par lien, par le dépôt FTP ou par le panel) sont **dézippées en entier** dans le dossier `save/<nom>` à la racine du serveur (FTP). Le monde en jeu est créé en copiant le terrain depuis ce dossier : la save complète (playerdata, Nether, End, level.dat…) reste disponible.
+Tu peux aussi envoyer une save déjà dézippée par FTP dans `save/`, puis cliquer sur **Créer le monde** dans le panel.
+
 ### Panel web des maps (port 30111)
 
 Page réservée au staff, protégée par mot de passe : `http://mc312.boxtoplay.com:30111`

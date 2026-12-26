@@ -285,6 +285,8 @@ public final class PanelWeb {
                 case "/api/lien" -> lien(ex);
                 case "/api/depot" -> installerDepot(ex);
                 case "/api/depot-supprimer" -> supprimerDepot(ex);
+                case "/api/save-monde" -> mondeDepuisSave(ex);
+                case "/api/save-supprimer" -> supprimerSave(ex);
                 default -> texte(ex, 404, "text/plain", "Introuvable");
             }
         } catch (Exception e) {
@@ -494,6 +496,33 @@ public final class PanelWeb {
             o.addProperty("dossierDepot", depot.toString().replace('\\', '/'));
         }
         o.add("depot", dep);
+        JsonArray sv = new JsonArray();
+        if (server != null) {
+            Path racineSaves = SchemCommands.saves(server);
+            if (Files.isDirectory(racineSaves)) {
+                List<String> installes = server.submit(() -> {
+                    List<String> r = new ArrayList<>();
+                    if (MondeManager.store() != null) for (MondeConfig c : MondeManager.store().all()) r.add(c.nom);
+                    return r;
+                }).get(5, TimeUnit.SECONDS);
+                try (java.util.stream.Stream<Path> st = Files.list(racineSaves)) {
+                    for (Path d : st.filter(Files::isDirectory).sorted().toList()) {
+                        String n = d.getFileName().toString();
+                        boolean enCours = false;
+                        synchronized (TACHES) {
+                            for (GrosseSave.Progression t : TACHES) if (t.fin == 0 && t.nom.equals(n)) enCours = true;
+                        }
+                        JsonObject x = new JsonObject();
+                        x.addProperty("dossier", n);
+                        x.addProperty("installe", installes.contains(n.toLowerCase(Locale.ROOT)));
+                        x.addProperty("enCours", enCours);
+                        sv.add(x);
+                    }
+                }
+            }
+            o.addProperty("dossierSaves", racineSaves.toString().replace('\\', '/'));
+        }
+        o.add("saves", sv);
         o.addProperty("types", String.join(",", Generators.TYPES));
         json(ex, 200, o);
     }
@@ -615,6 +644,7 @@ public final class PanelWeb {
         if ("map".equals(f.type)) {
             String type = q.getOrDefault("generation", "vide");
             String pb = server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS);
+            if (pb == null) pb = SchemCommands.verifierSave(server, nom);
             if (pb != null) {
                 json(ex, 400, erreurJson(pb));
                 return;
@@ -662,7 +692,9 @@ public final class PanelWeb {
             json(ex, 400, erreurJson("Lien invalide : " + e.getMessage()));
             return;
         }
-        String pb = server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS);
+        boolean creer = !"0".equals(q.getOrDefault("creer", "1"));
+        String pb = creer ? server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS) : null;
+        if (pb == null) pb = SchemCommands.verifierSave(server, nom);
         if (pb != null) {
             json(ex, 400, erreurJson(pb));
             return;
@@ -680,7 +712,7 @@ public final class PanelWeb {
             TACHES.add(0, prog);
         }
         journal("Installation de la save " + nom + " depuis un lien...");
-        SchemCommands.async("save-" + nom, () -> GrosseSave.installer(server, url, nom, type, versJournal(), prog));
+        SchemCommands.async("save-" + nom, () -> GrosseSave.installer(server, url, nom, type, creer, versJournal(), prog));
         json(ex, 200, new JsonObject());
     }
 
@@ -704,7 +736,9 @@ public final class PanelWeb {
         String bas = p.getFileName().toString().toLowerCase(Locale.ROOT);
         if (!(bas.endsWith(".schem") || bas.endsWith(".litematic") || bas.endsWith(".nbt") || bas.endsWith(".schematic"))) {
             String type = q.getOrDefault("generation", "vide");
-            String pb = server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS);
+            boolean creer = !"0".equals(q.getOrDefault("creer", "1"));
+            String pb = creer ? server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS) : null;
+            if (pb == null) pb = SchemCommands.verifierSave(server, nom);
             if (pb != null) {
                 json(ex, 400, erreurJson(pb));
                 return;
@@ -718,10 +752,10 @@ public final class PanelWeb {
             journal("Installation de " + p.getFileName() + " dans le monde " + nom + "...");
             SchemCommands.async("depot-" + nom, () -> {
                 try {
-                    SchemCommands.importerZip(server, nom, type, p, false, c -> {
+                    SchemCommands.importerZip(server, nom, type, p, false, creer, c -> {
                         msg.accept(c);
                         String t = c.getString();
-                        if (t.contains("importee")) {
+                        if (t.contains("importee") || (!creer && t.contains("decompressee"))) {
                             prog.etape = "Termine";
                             prog.octets = prog.total;
                             prog.fin = System.currentTimeMillis();
@@ -754,6 +788,62 @@ public final class PanelWeb {
                 }
             });
         }
+        json(ex, 200, new JsonObject());
+    }
+
+    private static Path dossierSave(MinecraftServer server, String nom) {
+        if (server == null || nom == null || nom.isBlank() || nom.contains("/") || nom.contains("\\") || nom.contains("..")) return null;
+        Path p = SchemCommands.saves(server).resolve(nom);
+        return Files.isDirectory(p) ? p : null;
+    }
+
+    /** Cree un monde a partir d'une save deja dezippee dans save/ (par le panel ou envoyee par FTP). */
+    private static void mondeDepuisSave(HttpExchange ex) throws Exception {
+        Map<String, String> q = query(ex);
+        MinecraftServer server = mc;
+        Path d = dossierSave(server, q.get("dossier"));
+        if (d == null) {
+            json(ex, 404, erreurJson("Dossier introuvable dans save/."));
+            return;
+        }
+        String nom = q.getOrDefault("nom", "").toLowerCase(Locale.ROOT).trim();
+        String type = q.getOrDefault("generation", "vide");
+        String pb = server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS);
+        if (pb != null) {
+            json(ex, 400, erreurJson(pb));
+            return;
+        }
+        Path monde = Liens.trouverMonde(d);
+        if (monde == null) {
+            json(ex, 400, erreurJson("Aucun dossier 'region' dans save/" + d.getFileName() + " : ce n'est pas un monde Minecraft Java."));
+            return;
+        }
+        journal("Creation du monde " + nom + " depuis save/" + d.getFileName() + "...");
+        SchemCommands.creerDepuisSave(server, nom, type, monde, versJournal());
+        json(ex, 200, new JsonObject());
+    }
+
+    private static void supprimerSave(HttpExchange ex) throws Exception {
+        MinecraftServer server = mc;
+        Path d = dossierSave(server, query(ex).get("dossier"));
+        if (d == null) {
+            json(ex, 404, erreurJson("Dossier introuvable."));
+            return;
+        }
+        String n = d.getFileName().toString();
+        synchronized (TACHES) {
+            for (GrosseSave.Progression t : TACHES) {
+                if (t.fin == 0 && t.nom.equals(n)) {
+                    json(ex, 400, erreurJson("Une installation utilise encore ce dossier."));
+                    return;
+                }
+            }
+        }
+        journal("Suppression de save/" + n + "...");
+        SchemCommands.async("suppr-save", () -> {
+            Liens.supprimer(d);
+            journal("save/" + n + " supprime (les mondes deja crees ne bougent pas)");
+        });
         json(ex, 200, new JsonObject());
     }
 

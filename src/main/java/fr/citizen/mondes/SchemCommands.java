@@ -153,6 +153,7 @@ final class SchemCommands {
         String url = StringArgumentType.getString(c, "url");
         MinecraftServer server = s.getServer();
         String pb = verifierNouveauMonde(server, nom, type);
+        if (pb == null) pb = verifierSave(server, nom);
         if (pb != null) {
             s.sendFailure(Msg.err(pb));
             return 0;
@@ -191,26 +192,53 @@ final class SchemCommands {
     }
 
     /** Dezippe une map et la transforme en monde. Bloquant (thread a part). */
+    /** Dossier "save" a la racine du serveur : chaque save y est dezippee en entier. */
+    static Path saves(MinecraftServer server) {
+        return server.getServerDirectory().toAbsolutePath().normalize().resolve("save");
+    }
+
+    /** null si le dossier save/nom est libre, sinon le probleme. */
+    static String verifierSave(MinecraftServer server, String nom) {
+        if (!MondeManager.nomValide(nom)) return "Nom invalide : lettres minuscules, chiffres, _ ou - (32 max).";
+        if (Files.exists(saves(server).resolve(nom))) return "Le dossier save/" + nom + " existe deja.";
+        return null;
+    }
+
+    /** Dezippe une save dans save/nom puis (si creerMonde) cree le monde a partir d'elle. Bloquant. */
     static void importerZip(MinecraftServer server, String nom, String type, Path zip, boolean supprimerZip,
                             Consumer<Component> msg) throws Exception {
-        Path dezip = null;
-        Path monde;
+        importerZip(server, nom, type, zip, supprimerZip, true, msg);
+    }
+
+    static void importerZip(MinecraftServer server, String nom, String type, Path zip, boolean supprimerZip,
+                            boolean creerMonde, Consumer<Component> msg) throws Exception {
+        Path dest = saves(server).resolve(nom).toAbsolutePath().normalize();
+        Path monde = null;
+        boolean cree = false;
         try {
             if (!Archives.estArchive(zip)) throw new Exception("le fichier n'est pas une archive de map (.zip, .7z, .tar.gz)");
-            dezip = Liens.dezipper(zip, temp(server), Long.MAX_VALUE);
-            monde = Liens.trouverMonde(dezip);
-            if (monde == null) throw new Exception("aucun dossier 'region' dans le zip (map Bedrock ou zip incomplet ?)");
+            if (Files.exists(dest)) throw new Exception("le dossier save/" + nom + " existe deja");
+            Files.createDirectories(dest);
+            cree = true;
+            Archives.extraire(zip, dest);
+            if (creerMonde) {
+                monde = Liens.trouverMonde(dest);
+                if (monde == null) throw new Exception("aucun dossier 'region' dans la save (map Bedrock ou archive incomplete ?)");
+            }
         } catch (Exception e) {
-            Liens.supprimer(dezip);
+            if (cree) Liens.supprimer(dest);
             if (supprimerZip) Liens.supprimer(zip);
             throw e;
         }
-        Path aNettoyer = dezip;
-        MondeManager.importer(server, nom, type, monde, true, erreur -> {
-            async("nettoyage", () -> {
-                Liens.supprimer(aNettoyer);
-                if (supprimerZip) Liens.supprimer(zip);
-            });
+        if (supprimerZip) async("nettoyage", () -> Liens.supprimer(zip));
+        msg.accept(Msg.ok("Save decompressee dans le dossier save/" + nom + "."));
+        if (!creerMonde) return;
+        creerDepuisSave(server, nom, type, monde, msg);
+    }
+
+    /** Cree un monde a partir d'un dossier de save (copie : la save reste intacte). */
+    static void creerDepuisSave(MinecraftServer server, String nom, String type, Path monde, Consumer<Component> msg) {
+        MondeManager.importer(server, nom, type, monde, false, erreur -> {
             if (erreur == null) {
                 msg.accept(Msg.ok("Map importee dans le monde " + nom + " ! ")
                         .append(Msg.bouton("[Y aller]", "/mondes aller " + nom, "Se teleporter", ChatFormatting.AQUA)));
