@@ -197,7 +197,7 @@ final class SchemCommands {
         Path monde;
         try {
             if (!Liens.estZip(zip)) throw new Exception("le fichier n'est pas un .zip de map");
-            dezip = Liens.dezipper(zip, temp(server));
+            dezip = Liens.dezipper(zip, temp(server), Long.MAX_VALUE);
             monde = Liens.trouverMonde(dezip);
             if (monde == null) throw new Exception("aucun dossier 'region' dans le zip (map Bedrock ou zip incomplet ?)");
         } catch (Exception e) {
@@ -206,7 +206,7 @@ final class SchemCommands {
             throw e;
         }
         Path aNettoyer = dezip;
-        MondeManager.importer(server, nom, type, monde, erreur -> {
+        MondeManager.importer(server, nom, type, monde, true, erreur -> {
             async("nettoyage", () -> {
                 Liens.supprimer(aNettoyer);
                 if (supprimerZip) Liens.supprimer(zip);

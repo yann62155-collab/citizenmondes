@@ -219,13 +219,27 @@ public final class MondeManager {
      * La copie se fait hors du thread serveur, puis le monde est charge sur le thread serveur.
      */
     public static void importer(MinecraftServer server, String nom, String type, Path source, Consumer<String> retour) {
+        importer(server, nom, type, source, false, retour);
+    }
+
+    /** deplacer = true : les dossiers sont deplaces au lieu d'etre copies (gros mondes, meme disque). */
+    public static void importer(MinecraftServer server, String nom, String type, Path source, boolean deplacer, Consumer<String> retour) {
         Path cible = dossier(server, nom);
         Thread t = new Thread(() -> {
             try {
                 Files.createDirectories(cible);
                 for (String sous : List.of("region", "entities", "poi", "data")) {
                     Path src = source.resolve(sous);
-                    if (Files.isDirectory(src)) copyTree(src, cible.resolve(sous));
+                    if (!Files.isDirectory(src)) continue;
+                    if (deplacer && !Files.exists(cible.resolve(sous))) {
+                        try {
+                            Files.move(src, cible.resolve(sous));
+                            continue;
+                        } catch (IOException e) {
+                            CitizenMondes.LOG.info("[Citizen Mondes] deplacement impossible, copie de {}", src);
+                        }
+                    }
+                    copyTree(src, cible.resolve(sous));
                 }
                 server.execute(() -> {
                     try {

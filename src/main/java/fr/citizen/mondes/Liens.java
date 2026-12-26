@@ -68,22 +68,39 @@ public final class Liens {
         return url;
     }
 
-    /** Telecharge le lien dans un fichier temporaire (bloquant : a appeler hors du thread serveur). */
-    public static Path telecharger(String lien, long max, Path dossierTemp) throws Exception {
+    /** Ouvre le lien et verifie qu'il donne bien un fichier (bloquant). */
+    public static HttpResponse<InputStream> ouvrir(String lien) throws Exception {
         String url = normaliser(lien);
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .header("User-Agent", "Mozilla/5.0 (CitizenMondes)")
-                .timeout(Duration.ofMinutes(30))
+                .timeout(Duration.ofMinutes(5))
                 .GET().build();
         HttpResponse<InputStream> rep = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        if (rep.statusCode() / 100 != 2) {
+            rep.body().close();
+            throw new IOException("le site a repondu " + rep.statusCode() + " (lien prive, expire ou introuvable ?)");
+        }
+        String type = rep.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
+        if (type.startsWith("text/html")) {
+            rep.body().close();
+            throw new IOException("le lien ouvre une page web et pas un fichier. Partage le fichier en public ou donne un lien direct.");
+        }
+        return rep;
+    }
+
+    /** Taille annoncee par le site, ou -1. */
+    public static long taille(HttpResponse<?> rep) {
+        try {
+            return Long.parseLong(rep.headers().firstValue("Content-Length").orElse("-1"));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** Telecharge le lien dans un fichier temporaire (bloquant : a appeler hors du thread serveur). */
+    public static Path telecharger(String lien, long max, Path dossierTemp) throws Exception {
+        HttpResponse<InputStream> rep = ouvrir(lien);
         try (InputStream in = rep.body()) {
-            if (rep.statusCode() / 100 != 2) {
-                throw new IOException("le site a repondu " + rep.statusCode() + " (lien prive, expire ou introuvable ?)");
-            }
-            String type = rep.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
-            if (type.startsWith("text/html")) {
-                throw new IOException("le lien ouvre une page web et pas un fichier. Partage le fichier en public ou donne un lien direct.");
-            }
             Optional<String> taille = rep.headers().firstValue("Content-Length");
             if (taille.isPresent()) {
                 try {
@@ -123,6 +140,10 @@ public final class Liens {
 
     /** Dezippe en se protegeant des chemins malveillants (../). */
     public static Path dezipper(Path zip, Path dossierTemp) throws IOException {
+        return dezipper(zip, dossierTemp, MAX_DEZIP);
+    }
+
+    public static Path dezipper(Path zip, Path dossierTemp, long max) throws IOException {
         Files.createDirectories(dossierTemp);
         Path dest = Files.createTempDirectory(dossierTemp, "zip-").toAbsolutePath().normalize();
         long total = 0;
@@ -141,7 +162,7 @@ public final class Liens {
                     int n;
                     while ((n = zin.read(buf)) > 0) {
                         total += n;
-                        if (total > MAX_DEZIP) throw new IOException("zip trop gros une fois decompresse");
+                        if (total > max) throw new IOException("zip trop gros une fois decompresse");
                         os.write(buf, 0, n);
                     }
                 }

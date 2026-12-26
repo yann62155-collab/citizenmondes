@@ -82,6 +82,7 @@ Page réservée au staff, protégée par mot de passe : `http://mc312.boxtoplay.
 
 - Glisser une map (.zip) ou une construction (.schem / .litematic / .nbt) et l'envoyer.
 - Chaque fichier reçoit un **lien direct** et les **commandes prêtes à copier** (`/mondes lien map ...`, `/mondes lien schem ...`).
+- **Installer une save depuis un lien** : colle le lien d'un .zip (Google Drive, Dropbox, GitHub, lien direct), donne un nom, et le serveur télécharge + dézippe + crée le monde. Aucune limite de taille (même 100 Go) : la save est décompressée pendant le téléchargement, le .zip n'est jamais stocké. Avancement (Go, %, vitesse) affiché en direct.
 - Bouton **Installer sur le serveur** : crée le monde ou ajoute la construction sans passer par le jeu.
 - Journal des installations, liste des mondes et des constructions disponibles.
 

@@ -91,6 +91,12 @@
   .liste li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(58,49,40,.6);font-size:16px}
   .liste li span:last-child{color:var(--gris);font-size:14px;text-align:right}
   #journal{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#cfc4b0;max-height:320px;overflow:auto;white-space:pre-wrap;line-height:1.5}
+  .tache{border:1px solid var(--bord);background:rgba(0,0,0,.22);padding:12px 14px;margin-bottom:10px}
+  .tache .tete{display:flex;justify-content:space-between;gap:10px;font-size:15.5px}
+  .tache .tete b{color:var(--or-pale);font-weight:600}
+  .tache .barre{margin-top:8px}
+  .tache .err{color:#e58b80;font-size:14.5px;margin-top:6px}
+  .tache .ok{color:#9fc48a;font-size:14.5px;margin-top:6px}
   #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--encre);border:1px solid var(--or-sombre);
     color:var(--or-pale);padding:10px 18px;font-size:15px;opacity:0;transition:.2s;pointer-events:none;z-index:20}
   #toast.vu{opacity:1}
@@ -139,6 +145,30 @@
         <div class="barre cache" id="barre"><i></i></div>
         <div class="aide" id="aideType"></div>
         <div class="erreur" id="erreurEnvoi"></div>
+      </section>
+
+      <section class="panneau">
+        <h2>Installer une save depuis un lien</h2>
+        <div class="ligne" style="margin-top:0">
+          <div style="flex:3;min-width:260px">
+            <span class="etiquette">Lien de la save (.zip) — Google Drive, Dropbox, GitHub, lien direct…</span>
+            <input id="lienUrl" placeholder="https://drive.google.com/file/d/…">
+          </div>
+        </div>
+        <div class="ligne">
+          <div>
+            <span class="etiquette">Nom du nouveau monde</span>
+            <input id="lienNom" maxlength="32" placeholder="capitale">
+          </div>
+          <div style="flex:0 0 150px;min-width:150px">
+            <span class="etiquette">Autour de la map</span>
+            <select id="lienGen"></select>
+          </div>
+          <button id="lienGo">Installer</button>
+        </div>
+        <div class="aide">Aucune limite de taille : la save est décompressée pendant le téléchargement, le .zip n'est jamais stocké en entier. Il faut seulement assez de place pour la map décompressée.</div>
+        <div class="erreur" id="erreurLien"></div>
+        <div id="taches"></div>
       </section>
 
       <section class="panneau">
@@ -208,7 +238,7 @@ function typeChoisi(){ return document.querySelector('input[name=type]:checked')
 function majType(){
   document.querySelectorAll(".choix label").forEach(l=>l.classList.toggle("actif", l.querySelector("input").checked));
   $("#aideType").innerHTML = typeChoisi()==="map"
-    ? "Map : le dossier du monde compressé en .zip (avec le dossier <em>region</em> dedans). 4 Go maximum."
+    ? "Map : le dossier du monde compressé en .zip (avec le dossier <em>region</em> dedans). Pour les très grosses saves, utilise plutôt « Installer depuis un lien »."
     : "Construction : .schem (WorldEdit), .litematic (Litematica) ou .nbt (bloc structure), ou un .zip qui en contient un.";
 }
 document.querySelectorAll('input[name=type]').forEach(r=>r.addEventListener("change",majType));
@@ -298,9 +328,38 @@ $("#fichiers").addEventListener("click", async e=>{
   }
 });
 
+function remplirGen(){
+  const sel=$("#lienGen"); if(sel.options.length===types.length) return;
+  sel.innerHTML=types.map(t=>`<option ${t==="vide"?"selected":""}>${t}</option>`).join("");
+}
+function duree(s){ const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h?h+" h ":"")+(m?m+" min ":"")+(h?"":x+" s"); }
+function rendreTaches(l){
+  $("#taches").innerHTML = (l||[]).map(t=>{
+    const pct = t.total>0 ? Math.min(100,100*t.octets/t.total) : null;
+    const vitesse = t.duree>0 ? taille(t.octets/t.duree)+"/s" : "";
+    return `<div class="tache"><div class="tete"><b>${echap(t.nom)}</b><span>${echap(t.etape)} · ${duree(t.duree)}</span></div>
+      <div style="color:var(--gris);font-size:14.5px;margin-top:4px">${taille(t.octets)}${t.total>0?" / "+taille(t.total)+" ("+pct.toFixed(1)+" %)":""}${!t.fini&&vitesse?" · "+vitesse:""}</div>
+      ${t.fini?"":`<div class="barre"><i style="width:${pct===null?100:pct}%;${pct===null?"opacity:.4":""}"></i></div>`}
+      ${t.erreur?`<div class="err">${echap(t.erreur)}</div>`:(t.fini?`<div class="ok">Terminé : /mondes aller ${echap(t.nom)}</div>`:"")}</div>`;
+  }).join("");
+}
+$("#lienGo").addEventListener("click", async()=>{
+  $("#erreurLien").textContent="";
+  const url=$("#lienUrl").value.trim(), nom=$("#lienNom").value.trim().toLowerCase();
+  if(!url){ $("#erreurLien").textContent="Colle le lien de la save."; return; }
+  if(!/^[a-z0-9_-]{1,32}$/.test(nom)){ $("#erreurLien").textContent="Nom invalide : minuscules, chiffres, _ ou - (32 max)"; return; }
+  const p=new URLSearchParams({url, nom, generation:$("#lienGen").value});
+  $("#lienGo").disabled=true;
+  try{ await api("/api/lien?"+p.toString(),{method:"POST"}); toast("Installation lancée"); $("#lienUrl").value=""; $("#lienNom").value=""; rafraichir(); }
+  catch(err){ $("#erreurLien").textContent=err.message; }
+  finally{ $("#lienGo").disabled=false; }
+});
+
 async function rafraichir(){
   let j; try{ j=await api("/api/etat"); }catch(e){ return; }
   if(j.types) types=j.types.split(",");
+  remplirGen();
+  rendreTaches(j.taches);
   rendreFichiers(j.fichiers||[]);
   $("#mondes").innerHTML = (j.mondes||[]).length
     ? j.mondes.map(m=>`<li><span>${echap(m.nom)}</span><span>${echap(m.type)} · ${echap(m.etat)}${m.acces==="tous"?" · ouvert":""}</span></li>`).join("")

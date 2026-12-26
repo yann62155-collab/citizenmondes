@@ -56,7 +56,7 @@ import java.util.function.Consumer;
 public final class PanelWeb {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final SecureRandom RND = new SecureRandom();
-    private static final long MAX_ENVOI = 4L * 1024 * 1024 * 1024;
+    private static final long MAX_ENVOI = Long.MAX_VALUE;
     private static final long SESSION_MS = 12L * 3600 * 1000;
 
     static final class Reglages {
@@ -86,6 +86,7 @@ public final class PanelWeb {
     private static final List<Fichier> FICHIERS = new ArrayList<>();
     private static final Map<String, Long> SESSIONS = new ConcurrentHashMap<>();
     private static final Deque<String> JOURNAL = new ArrayDeque<>();
+    private static final List<GrosseSave.Progression> TACHES = new ArrayList<>();
 
     private PanelWeb() {}
 
@@ -273,6 +274,7 @@ public final class PanelWeb {
                 case "/api/envoi" -> envoi(ex);
                 case "/api/supprimer" -> supprimer(ex);
                 case "/api/installer" -> installer(ex);
+                case "/api/lien" -> lien(ex);
                 default -> texte(ex, 404, "text/plain", "Introuvable");
             }
         } catch (Exception e) {
@@ -446,6 +448,22 @@ public final class PanelWeb {
             for (String l : JOURNAL) j.add(l);
         }
         o.add("journal", j);
+        JsonArray taches = new JsonArray();
+        synchronized (TACHES) {
+            TACHES.removeIf(t -> t.fin > 0 && System.currentTimeMillis() - t.fin > 10 * 60_000);
+            for (GrosseSave.Progression t : TACHES) {
+                JsonObject x = new JsonObject();
+                x.addProperty("nom", t.nom);
+                x.addProperty("etape", t.etape);
+                x.addProperty("octets", t.octets);
+                x.addProperty("total", t.total);
+                x.addProperty("duree", ((t.fin > 0 ? t.fin : System.currentTimeMillis()) - t.debut) / 1000);
+                x.addProperty("fini", t.fin > 0);
+                if (t.erreur != null) x.addProperty("erreur", t.erreur);
+                taches.add(x);
+            }
+        }
+        o.add("taches", taches);
         o.addProperty("types", String.join(",", Generators.TYPES));
         json(ex, 200, o);
     }
@@ -476,7 +494,7 @@ public final class PanelWeb {
                 int n;
                 while ((n = in.read(buf)) > 0) {
                     total += n;
-                    if (total > MAX_ENVOI) throw new IOException("fichier trop gros (4 Go max)");
+                    if (total > MAX_ENVOI) throw new IOException("fichier trop gros");
                     out.write(buf, 0, n);
                 }
             }
@@ -591,6 +609,45 @@ public final class PanelWeb {
                 }
             });
         }
+        json(ex, 200, new JsonObject());
+    }
+
+    /** Installation d'une save depuis un lien, sans limite de taille. */
+    private static void lien(HttpExchange ex) throws Exception {
+        Map<String, String> q = query(ex);
+        MinecraftServer server = mc;
+        String url = q.getOrDefault("url", "").trim();
+        String nom = q.getOrDefault("nom", "").toLowerCase(Locale.ROOT).trim();
+        String type = q.getOrDefault("generation", "vide");
+        if (server == null) {
+            json(ex, 503, erreurJson("Le serveur n'est pas pret."));
+            return;
+        }
+        try {
+            Liens.normaliser(url);
+        } catch (IllegalArgumentException e) {
+            json(ex, 400, erreurJson("Lien invalide : " + e.getMessage()));
+            return;
+        }
+        String pb = server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS);
+        if (pb != null) {
+            json(ex, 400, erreurJson(pb));
+            return;
+        }
+        synchronized (TACHES) {
+            for (GrosseSave.Progression t : TACHES) {
+                if (t.fin == 0 && t.nom.equals(nom)) {
+                    json(ex, 400, erreurJson("Une installation du monde " + nom + " est deja en cours."));
+                    return;
+                }
+            }
+        }
+        GrosseSave.Progression prog = new GrosseSave.Progression(nom);
+        synchronized (TACHES) {
+            TACHES.add(0, prog);
+        }
+        journal("Installation de la save " + nom + " depuis un lien...");
+        SchemCommands.async("save-" + nom, () -> GrosseSave.installer(server, url, nom, type, versJournal(), prog));
         json(ex, 200, new JsonObject());
     }
 
