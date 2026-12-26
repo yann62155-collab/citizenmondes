@@ -83,6 +83,8 @@ public final class PanelWeb {
     private static MinecraftServer mc;
     private static Reglages reglages;
     private static Path dossier;
+    /** Dossier ou l'on peut deposer des saves / schematics par FTP. */
+    private static Path depot;
     private static final List<Fichier> FICHIERS = new ArrayList<>();
     private static final Map<String, Long> SESSIONS = new ConcurrentHashMap<>();
     private static final Deque<String> JOURNAL = new ArrayDeque<>();
@@ -99,6 +101,12 @@ public final class PanelWeb {
     static void demarrer(MinecraftServer server) {
         mc = server;
         dossier = SchemCommands.racine(server).resolve("fichiers");
+        depot = SchemCommands.racine(server).resolve("depot");
+        try {
+            Files.createDirectories(depot);
+        } catch (IOException e) {
+            CitizenMondes.LOG.warn("[Citizen Mondes] dossier depot impossible a creer", e);
+        }
         lireReglages(server);
         chargerIndex();
         if (!reglages.actif) {
@@ -275,6 +283,8 @@ public final class PanelWeb {
                 case "/api/supprimer" -> supprimer(ex);
                 case "/api/installer" -> installer(ex);
                 case "/api/lien" -> lien(ex);
+                case "/api/depot" -> installerDepot(ex);
+                case "/api/depot-supprimer" -> supprimerDepot(ex);
                 default -> texte(ex, 404, "text/plain", "Introuvable");
             }
         } catch (Exception e) {
@@ -464,6 +474,26 @@ public final class PanelWeb {
             }
         }
         o.add("taches", taches);
+        JsonArray dep = new JsonArray();
+        if (depot != null && Files.isDirectory(depot)) {
+            try (java.util.stream.Stream<Path> st = Files.list(depot)) {
+                for (Path f : st.filter(Files::isRegularFile).sorted().toList()) {
+                    String n = f.getFileName().toString();
+                    String bas = n.toLowerCase(Locale.ROOT);
+                    String type = bas.endsWith(".zip") ? "map"
+                            : (bas.endsWith(".schem") || bas.endsWith(".litematic") || bas.endsWith(".nbt") || bas.endsWith(".schematic")) ? "schem" : null;
+                    if (type == null) continue;
+                    JsonObject x = new JsonObject();
+                    x.addProperty("fichier", n);
+                    x.addProperty("type", type);
+                    x.addProperty("taille", Files.size(f));
+                    x.addProperty("nom", n.replaceAll("\\.[^.]+$", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+", "_"));
+                    dep.add(x);
+                }
+            }
+            o.addProperty("dossierDepot", depot.toString().replace('\\', '/'));
+        }
+        o.add("depot", dep);
         o.addProperty("types", String.join(",", Generators.TYPES));
         json(ex, 200, o);
     }
@@ -648,6 +678,90 @@ public final class PanelWeb {
         }
         journal("Installation de la save " + nom + " depuis un lien...");
         SchemCommands.async("save-" + nom, () -> GrosseSave.installer(server, url, nom, type, versJournal(), prog));
+        json(ex, 200, new JsonObject());
+    }
+
+    private static Path fichierDepot(String nom) {
+        if (depot == null || nom == null || nom.isBlank() || nom.contains("/") || nom.contains("\\") || nom.contains("..")) return null;
+        Path p = depot.resolve(nom);
+        return Files.isRegularFile(p) ? p : null;
+    }
+
+    /** Installe un fichier depose par FTP dans le dossier depot. */
+    private static void installerDepot(HttpExchange ex) throws Exception {
+        Map<String, String> q = query(ex);
+        MinecraftServer server = mc;
+        Path p = fichierDepot(q.get("fichier"));
+        if (p == null || server == null) {
+            json(ex, 404, erreurJson("Fichier introuvable dans le dossier depot."));
+            return;
+        }
+        String nom = q.getOrDefault("nom", "").toLowerCase(Locale.ROOT).trim();
+        Consumer<Component> msg = versJournal();
+        String bas = p.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (bas.endsWith(".zip")) {
+            String type = q.getOrDefault("generation", "vide");
+            String pb = server.submit(() -> SchemCommands.verifierNouveauMonde(server, nom, type)).get(5, TimeUnit.SECONDS);
+            if (pb != null) {
+                json(ex, 400, erreurJson(pb));
+                return;
+            }
+            GrosseSave.Progression prog = new GrosseSave.Progression(nom);
+            prog.etape = "Decompression de " + p.getFileName();
+            prog.total = Files.size(p);
+            synchronized (TACHES) {
+                TACHES.add(0, prog);
+            }
+            journal("Installation de " + p.getFileName() + " dans le monde " + nom + "...");
+            SchemCommands.async("depot-" + nom, () -> {
+                try {
+                    SchemCommands.importerZip(server, nom, type, p, false, c -> {
+                        msg.accept(c);
+                        String t = c.getString();
+                        if (t.contains("importee")) {
+                            prog.etape = "Termine";
+                            prog.octets = prog.total;
+                            prog.fin = System.currentTimeMillis();
+                        } else if (t.contains("echoue")) {
+                            prog.etape = "Echec";
+                            prog.erreur = t.replace("[Mondes] ", "");
+                            prog.fin = System.currentTimeMillis();
+                        }
+                    });
+                    if (prog.fin == 0) prog.etape = "Creation du monde";
+                } catch (Throwable e) {
+                    prog.etape = "Echec";
+                    prog.erreur = SchemCommands.erreur(e);
+                    prog.fin = System.currentTimeMillis();
+                    msg.accept(Msg.err("Import echoue : " + SchemCommands.erreur(e)));
+                }
+            });
+        } else {
+            if (!SchemCommands.NOM.matcher(nom).matches()) {
+                json(ex, 400, erreurJson("Nom invalide."));
+                return;
+            }
+            journal("Ajout de " + p.getFileName() + " en jeu sous le nom " + nom + "...");
+            SchemCommands.async("depot-schem", () -> {
+                try {
+                    SchemCommands.rangerSchem(server, nom, p, msg);
+                    msg.accept(Msg.info("En jeu : /mondes schem coller " + nom));
+                } catch (Throwable e) {
+                    msg.accept(Msg.err("Ajout echoue : " + SchemCommands.erreur(e)));
+                }
+            });
+        }
+        json(ex, 200, new JsonObject());
+    }
+
+    private static void supprimerDepot(HttpExchange ex) throws IOException {
+        Path p = fichierDepot(query(ex).get("fichier"));
+        if (p == null) {
+            json(ex, 404, erreurJson("Fichier introuvable."));
+            return;
+        }
+        Files.delete(p);
+        journal("Fichier " + p.getFileName() + " supprime du dossier depot");
         json(ex, 200, new JsonObject());
     }
 

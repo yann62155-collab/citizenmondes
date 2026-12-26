@@ -22,21 +22,22 @@ jobs:
           set -o pipefail
           chmod +x gradlew
           ./gradlew clean build --no-daemon 2>&1 | tee build.log
-      - name: Journal de compilation (branche ci-log)
-        if: always()
-        run: |
-          mkdir -p /tmp/log && cp build.log /tmp/log/ 2>/dev/null || echo "pas de log" > /tmp/log/build.log
-          cd /tmp/log && git init -q && git checkout -q -b ci-log
-          echo "run ${{ github.run_number }} commit ${{ github.sha }} : ${{ job.status }}" > status.txt
-          git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "log ${{ github.run_number }}"
-          git push -qf https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }} ci-log
       - uses: actions/upload-artifact@v4
         with:
           name: citizenmondes-jar
           path: build/libs/*.jar
       - name: Publier une Release avec le .jar
+        id: release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Citizen Mondes build ${{ github.run_number }}
           files: build/libs/*.jar
+      - name: Journal de compilation (branche ci-log)
+        if: always()
+        run: |
+          mkdir -p /tmp/log && cp build.log /tmp/log/ 2>/dev/null || echo "pas de log" > /tmp/log/build.log
+          cd /tmp/log && git init -q && git checkout -q -b ci-log
+          echo "run ${{ github.run_number }} commit ${{ github.sha }} : ${{ job.status }} release=${{ steps.release.outcome }}" > status.txt
+          git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "log ${{ github.run_number }}"
+          git push -qf https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }} ci-log

@@ -41,8 +41,12 @@ public final class Liens {
         String url = brut.trim();
         if (url.startsWith("<") && url.endsWith(">")) url = url.substring(1, url.length() - 1);
         String bas = url.toLowerCase(Locale.ROOT);
+        if (bas.startsWith("ftp://")) return url;
+        if (bas.startsWith("ftps://") || bas.startsWith("sftp://")) {
+            throw new IllegalArgumentException("seuls les liens ftp:// sont acceptes (pas sftp ni ftps)");
+        }
         if (!bas.startsWith("http://") && !bas.startsWith("https://")) {
-            throw new IllegalArgumentException("le lien doit commencer par http:// ou https://");
+            throw new IllegalArgumentException("le lien doit commencer par http://, https:// ou ftp://");
         }
         if (bas.contains("mediafire.com")) {
             throw new IllegalArgumentException("MediaFire ne donne pas de lien direct. Utilise Google Drive, Dropbox, Discord, GitHub ou un lien direct.");
@@ -97,17 +101,33 @@ public final class Liens {
         }
     }
 
+    /** Flux d'un fichier distant et sa taille annoncee (-1 si inconnue). */
+    public record Flux(InputStream in, long taille) {}
+
+    /** Ouvre un lien http(s) ou ftp:// (ftp://utilisateur:motdepasse@hote:port/chemin/save.zip). */
+    public static Flux ouvrirFlux(String lien) throws Exception {
+        String url = normaliser(lien);
+        if (url.toLowerCase(Locale.ROOT).startsWith("ftp://")) {
+            java.net.URLConnection c = URI.create(url).toURL().openConnection();
+            c.setConnectTimeout(20_000);
+            c.setReadTimeout(180_000);
+            try {
+                InputStream in = c.getInputStream();
+                return new Flux(in, c.getContentLengthLong());
+            } catch (IOException e) {
+                throw new IOException("connexion FTP impossible (" + SchemCommands.erreur(e)
+                        + "). Verifie l'adresse, l'identifiant, le mot de passe et le chemin du fichier.");
+            }
+        }
+        HttpResponse<InputStream> rep = ouvrir(url);
+        return new Flux(rep.body(), taille(rep));
+    }
+
     /** Telecharge le lien dans un fichier temporaire (bloquant : a appeler hors du thread serveur). */
     public static Path telecharger(String lien, long max, Path dossierTemp) throws Exception {
-        HttpResponse<InputStream> rep = ouvrir(lien);
-        try (InputStream in = rep.body()) {
-            Optional<String> taille = rep.headers().firstValue("Content-Length");
-            if (taille.isPresent()) {
-                try {
-                    if (Long.parseLong(taille.get()) > max) throw new IOException("fichier trop gros (max " + (max >> 20) + " Mo)");
-                } catch (NumberFormatException ignored) {
-                }
-            }
+        Flux flux = ouvrirFlux(lien);
+        try (InputStream in = flux.in()) {
+            if (flux.taille() > max) throw new IOException("fichier trop gros (max " + (max >> 20) + " Mo)");
             Files.createDirectories(dossierTemp);
             Path f = Files.createTempFile(dossierTemp, "dl-", ".bin");
             long total = 0;

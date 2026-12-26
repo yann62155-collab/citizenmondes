@@ -8,7 +8,6 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Enumeration;
@@ -82,11 +81,11 @@ public final class GrosseSave {
         try {
             Files.createDirectories(temp);
             dest = Files.createTempDirectory(temp, "save-").toAbsolutePath().normalize();
-            HttpResponse<InputStream> rep = Liens.ouvrir(lien);
-            prog.total = Liens.taille(rep);
+            Liens.Flux flux = Liens.ouvrirFlux(lien);
+            prog.total = flux.taille();
             long libre = Files.getFileStore(temp).getUsableSpace();
             if (prog.total > 0 && libre < prog.total) {
-                rep.body().close();
+                flux.in().close();
                 throw new IOException("espace disque insuffisant sur le serveur : il faut au moins " + taille(prog.total)
                         + ", il reste " + taille(libre));
             }
@@ -107,7 +106,7 @@ public final class GrosseSave {
             suivi.start();
 
             int fichiers;
-            try (InputStream in = rep.body()) {
+            try (InputStream in = flux.in()) {
                 fichiers = extraireFlux(new BufferedInputStream(new Compteur(in, prog), 1 << 20), dest);
             } catch (ZipException ze) {
                 // Certains zip (entrees "stockees" avec descripteur) ne se lisent pas en flux : on telecharge puis on lit
